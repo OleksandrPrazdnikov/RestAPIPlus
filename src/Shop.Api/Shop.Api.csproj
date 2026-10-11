@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <UserSecretsId>shop-api-restapiplus</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Modules\Shop.Catalog\Shop.Catalog.csproj" />
+    <ProjectReference Include="..\Modules\Shop.Ordering\Shop.Ordering.csproj" />
+    <ProjectReference Include="..\Modules\Shop.Warehouse\Shop.Warehouse.csproj" />
+    <ProjectReference Include="..\Modules\Shop.Reporting\Shop.Reporting.csproj" />
+  </ItemGroup>
+</Project>

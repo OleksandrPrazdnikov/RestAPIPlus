@@ -1,0 +1,37 @@
+# Get tokens first (each command prints a JWT):
+#   dotnet user-jwts create --project src/Shop.Api --name alice   --role customer
+#   dotnet user-jwts create --project src/Shop.Api --name ivan    --role courier
+#   dotnet user-jwts create --project src/Shop.Api --name olga    --role backoffice --role warehouse --role reporting
+@host = http://localhost:5080
+@customerToken = <paste>
+@staffToken = <paste>
+@courierToken = <paste>
+
+### Catalog (anonymous)
+GET {{host}}/api/catalog/products
+
+### Goods receipt (warehouse)
+POST {{host}}/api/warehouse/stock/{{productId}}/receipts
+Authorization: Bearer {{staffToken}}
+Content-Type: application/json
+
+{ "quantity": 10 }
+
+### Place order (customer)
+POST {{host}}/api/orders
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{ "deliveryAddress": "Kyiv, Khreshchatyk 1", "items": [ { "productId": "{{productId}}", "quantity": 2 } ] }
+
+### Confirm order (back office)
+POST {{host}}/api/backoffice/orders/{{orderId}}/confirm
+Authorization: Bearer {{staffToken}}
+
+### Shipments for couriers
+GET {{host}}/api/courier/shipments
+Authorization: Bearer {{courierToken}}
+
+### Sales report
+GET {{host}}/api/reports/sales
+Authorization: Bearer {{staffToken}}

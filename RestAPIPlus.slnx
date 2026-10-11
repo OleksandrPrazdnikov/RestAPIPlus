@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Shop.Api/Shop.Api.csproj" />
+    <Project Path="src/Shop.BuildingBlocks/Shop.BuildingBlocks.csproj" />
+    <Project Path="src/Shop.Contracts/Shop.Contracts.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/">
+    <Project Path="src/Modules/Shop.Catalog/Shop.Catalog.csproj" />
+    <Project Path="src/Modules/Shop.Ordering/Shop.Ordering.csproj" />
+    <Project Path="src/Modules/Shop.Reporting/Shop.Reporting.csproj" />
+    <Project Path="src/Modules/Shop.Warehouse/Shop.Warehouse.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Shop.Tests/Shop.Tests.csproj" />
+  </Folder>
+</Solution>
