@@ -1,4 +1,79 @@
-bin/
-obj/
+﻿# Generated .gitignore for Visual Studio and .NET projects
+# See https://github.com/github/gitignore/blob/main/VisualStudio.gitignore
+
+## Visual Studio
 .vs/
 *.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.vspscc
+*.vssscc
+
+## Build results
+bin/
+obj/
+[Rr]elease/
+[Dd]ebug/
+artifacts/
+
+## NuGet
+*.nupkg
+**/packages/*
+.nuget/
+project.lock.json
+project.fragment.lock.json
+
+## JetBrains / Rider / ReSharper
+.idea/
+_ReSharper*/
+*.ReSharper
+*.DotSettings.user
+
+## VS Code
+.vscode/
+
+## .NET outputs
+*.dll
+*.exe
+*.pdb
+*.mdb
+*.dll.config
+*.runtimeconfig.json
+
+## ASP.NET Scaffolding
+ScaffoldingReadMe.txt
+
+## Publish
+*.Publish.xml
+*.azurePubxml
+
+## Logs
+*.log
+
+## OS files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+## Temporary files
+*.tmp
+*.temp
+
+## Sensitive files
+secrets.json
+secrets.*.json
+
+## SQLite
+*.db
+*.sqlite
+
+## EntityFramework
+*.Backup
+
+## Generated static web assets
+wwwroot/lib/
+
+## Ensure .gitignore is tracked
+!.gitignore
