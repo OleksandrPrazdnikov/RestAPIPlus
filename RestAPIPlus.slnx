@@ -10,7 +10,14 @@
     <Project Path="src/Modules/Shop.Reporting/Shop.Reporting.csproj" />
     <Project Path="src/Modules/Shop.Warehouse/Shop.Warehouse.csproj" />
   </Folder>
+  <Folder Name="/src/CatalogService/">
+    <Project Path="src/CatalogService/CatalogService.Application/CatalogService.Application.csproj" />
+    <Project Path="src/CatalogService/CatalogService.Domain/CatalogService.Domain.csproj" />
+    <Project Path="src/CatalogService/CatalogService.Infrastructure/CatalogService.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/CatalogService.IntegrationTests/CatalogService.IntegrationTests.csproj" />
+    <Project Path="tests/CatalogService.UnitTests/CatalogService.UnitTests.csproj" />
     <Project Path="tests/Shop.Tests/Shop.Tests.csproj" />
   </Folder>
 </Solution>
