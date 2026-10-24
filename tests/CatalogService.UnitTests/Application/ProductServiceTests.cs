@@ -1,0 +1,101 @@
+using CatalogService.Application.Abstractions;
+using CatalogService.Application.Exceptions;
+using CatalogService.Application.Services;
+using CatalogService.Domain.Entities;
+using CatalogService.Domain.Exceptions;
+using NSubstitute;
+
+namespace CatalogService.UnitTests.Application;
+
+public class ProductServiceTests
+{
+    private readonly IProductRepository _products = Substitute.For<IProductRepository>();
+    private readonly ICategoryRepository _categories = Substitute.For<ICategoryRepository>();
+    private readonly ProductService _service;
+
+    public ProductServiceTests()
+    {
+        _service = new ProductService(_products, _categories);
+        _categories.GetAsync(1, Arg.Any<CancellationToken>()).Returns(new Category("Kitchen", null, null));
+    }
+
+    private static ProductRequest Request(int categoryId = 1, string name = "Mug", int amount = 5) =>
+        new(name, categoryId, Price: 9.50m, Amount: amount, Description: "<p>Nice</p>");
+
+    [Fact]
+    public async Task AddAsync_ValidRequest_PersistsProduct()
+    {
+        var result = await _service.AddAsync(Request(), CancellationToken.None);
+
+        Assert.Equal("Mug", result.Name);
+        Assert.Equal("<p>Nice</p>", result.Description);
+        await _products.Received(1).AddAsync(result, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AddAsync_UnknownCategory_FailsValidationAndStoresNothing()
+    {
+        await Assert.ThrowsAsync<ValidationFailedException>(() =>
+            _service.AddAsync(Request(categoryId: 99), CancellationToken.None));
+
+        await _products.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task AddAsync_NonPositiveAmount_FailsValidation() =>
+        await Assert.ThrowsAsync<ValidationFailedException>(() =>
+            _service.AddAsync(Request(amount: 0), CancellationToken.None));
+
+    [Fact]
+    public async Task UpdateAsync_UnknownProduct_ThrowsNotFound()
+    {
+        _products.GetAsync(5, Arg.Any<CancellationToken>()).Returns((Product?)null);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => _service.UpdateAsync(5, Request(), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_MovingToUnknownCategory_FailsValidationAndKeepsProductUnchanged()
+    {
+        var product = new Product("Mug", null, null, 1, 9.50m, 5);
+        _products.GetAsync(5, Arg.Any<CancellationToken>()).Returns(product);
+
+        await Assert.ThrowsAsync<ValidationFailedException>(() =>
+            _service.UpdateAsync(5, Request(categoryId: 99, name: "Changed"), CancellationToken.None));
+
+        Assert.Equal("Mug", product.Name);
+        await _products.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ValidRequest_AppliesChangesAndPersists()
+    {
+        var product = new Product("Mug", null, null, 1, 9.50m, 5);
+        _products.GetAsync(5, Arg.Any<CancellationToken>()).Returns(product);
+
+        var result = await _service.UpdateAsync(5, Request(name: "Big mug", amount: 8), CancellationToken.None);
+
+        Assert.Equal("Big mug", result.Name);
+        Assert.Equal(8, result.Amount);
+        await _products.Received(1).UpdateAsync(product, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DeleteAsync_UnknownProduct_ThrowsNotFound()
+    {
+        _products.GetAsync(5, Arg.Any<CancellationToken>()).Returns((Product?)null);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => _service.DeleteAsync(5, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ExistingProduct_IsDeleted()
+    {
+        var product = new Product("Mug", null, null, 1, 9.50m, 5);
+        _products.GetAsync(5, Arg.Any<CancellationToken>()).Returns(product);
+
+        await _service.DeleteAsync(5, CancellationToken.None);
+
+        await _products.Received(1).DeleteAsync(product, Arg.Any<CancellationToken>());
+    }
+}
