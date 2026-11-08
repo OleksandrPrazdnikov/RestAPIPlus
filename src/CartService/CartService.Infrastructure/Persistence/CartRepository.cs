@@ -12,6 +12,10 @@ internal sealed class CartRepository(ILiteDatabase database) : ICartRepository
 {
     public const string CollectionName = "carts";
 
+    // LiteDB is an embedded database owned by this process, so a process-wide lock makes read-modify-write atomic.
+    // A store shared between several instances would need its own compare-and-swap instead.
+    private readonly object _gate = new();
+
     private ILiteCollection<CartDocument> Collection => database.GetCollection<CartDocument>(CollectionName);
 
     public Task<Cart?> GetAsync(string key, CancellationToken cancellationToken)
@@ -20,12 +24,22 @@ internal sealed class CartRepository(ILiteDatabase database) : ICartRepository
         return Task.FromResult(Collection.FindById(key)?.ToCart());
     }
 
-    public Task SaveAsync(Cart cart, CancellationToken cancellationToken)
+    public Task UpdateAsync(string key, Func<Cart?, Cart> change, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(cart);
+        ArgumentNullException.ThrowIfNull(change);
 
         cancellationToken.ThrowIfCancellationRequested();
-        Collection.Upsert(CartDocument.From(cart));
+        lock (_gate)
+        {
+            var updated = change(Collection.FindById(key)?.ToCart());
+            if (!string.Equals(updated.Key, key, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("An update cannot change the key of a cart.");
+            }
+
+            Collection.Upsert(CartDocument.From(updated));
+        }
+
         return Task.CompletedTask;
     }
 }

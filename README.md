@@ -21,6 +21,7 @@ src/
     Shop.Warehouse/      остатки, резервирование, отгрузки, API для курьеров и WinForms-клиента склада
     Shop.Reporting/      read model продаж из событий, для стороннего сервиса отчётности
   Shop.Api/              хост: JWT от единого IdP, политики по ролям, rate limiting, OpenAPI, health checks
+  ApiCommon/             общее для API сервисов: версионирование, ProblemDetails, OpenAPI по версиям, доработки схем
   CatalogService/        task2, Catalog Service по Clean Architecture, по одной сборке на слой:
     CatalogService.Domain/          сущности Category и Product, их инварианты, базовые исключения
     CatalogService.Application/     BLL: сервисы категорий и товаров, правила каталога, интерфейсы репозиториев (порты)
@@ -54,11 +55,11 @@ tests/
 | `GET /api/v1/categories` | список категорий (v2: постраничный, `page`, `pageSize`) |
 | `GET /api/v1/categories/{id}` | категория со ссылками (уровень 3) |
 | `POST /api/v1/categories` | добавить категорию, `201` и `Location` |
-| `PUT /api/v1/categories/{id}` | изменить категорию |
+| `PUT /api/v1/categories/{id}` | изменить категорию (необязательный `If-Match`, ответ с `ETag`) |
 | `DELETE /api/v1/categories/{id}` | удалить категорию вместе с товарами (`409`, если есть подкатегории) |
 | `GET /api/v1/products?categoryId=&page=&pageSize=` | список товаров с фильтром по категории и пагинацией, ссылки `first/prev/next/last` |
 | `GET /api/v1/products/{id}` | товар со ссылками (уровень 3) |
-| `POST /api/v1/products`, `PUT /api/v1/products/{id}`, `DELETE /api/v1/products/{id}` | добавить, изменить, удалить товар |
+| `POST /api/v1/products`, `PUT /api/v1/products/{id}`, `DELETE /api/v1/products/{id}` | добавить, изменить, удалить товар (`PUT` и `DELETE` принимают необязательный `If-Match`: устаревшая версия даёт `412`) |
 | `GET /api/v1` | точка входа со ссылками на ресурсы |
 
 Документация OpenAPI у каждой версии своя: `/openapi/v1.json` и `/openapi/v2.json`, интерактивная страница `/scalar`. Примеры запросов: [src/CatalogService/CatalogService.Api/CatalogService.Api.http](src/CatalogService/CatalogService.Api/CatalogService.Api.http).
@@ -115,7 +116,7 @@ dotnet run --project src/CartService/CartService.Api --launch-profile http   # h
 
 ## Что намеренно упрощено
 
-* Cart Service хранит корзины во встроенной LiteDB: один экземпляр сервиса владеет файлом, одновременные записи в одну корзину не защищены от перезаписи (подробности в README сервиса).
+* Cart Service хранит корзины во встроенной LiteDB: один экземпляр сервиса владеет файлом, атомарность изменения корзины обеспечена блокировкой внутри процесса. Проверка цены по каталогу включается настройкой `Catalog:BaseUrl`, по умолчанию корзина доверяет данным клиента (подробности в README сервиса).
 * Хранилища модулей `Shop.*` в памяти. В реальной системе у каждого модуля свой `DbContext` и своя схема в SQL Server. Catalog Service, в отличие от них, работает с настоящей SQL Server базой.
 * У Catalog Service нет UI и нет аутентификации: API открыт. Её добавляют в хосте `CatalogService.Api`, слои под ним не меняются.
 * Шина событий синхронная и внутрипроцессная. При выделении модуля в сервис она меняется на брокер с transactional outbox, обработчики уже идемпотентны.

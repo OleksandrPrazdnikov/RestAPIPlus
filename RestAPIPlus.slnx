@@ -4,6 +4,9 @@
     <Project Path="src/Shop.BuildingBlocks/Shop.BuildingBlocks.csproj" />
     <Project Path="src/Shop.Contracts/Shop.Contracts.csproj" />
   </Folder>
+  <Folder Name="/src/ApiCommon/">
+    <Project Path="src/ApiCommon/ApiCommon.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/">
     <Project Path="src/Modules/Shop.Catalog/Shop.Catalog.csproj" />
     <Project Path="src/Modules/Shop.Ordering/Shop.Ordering.csproj" />

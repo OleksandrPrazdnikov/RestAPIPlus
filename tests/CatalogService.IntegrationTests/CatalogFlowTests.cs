@@ -40,24 +40,24 @@ public sealed class CatalogFlowTests : IClassFixture<CatalogDatabaseFixture>, ID
             new ProductRequest("Phone", child.Id, Price: 499.99m, Amount: 10, Description: "<p>Smart</p>"), Ct));
 
         // A category with a subcategory cannot be removed.
-        await Assert.ThrowsAsync<ConflictException>(() => InScopeAsync(async (c, _) => { await c.DeleteAsync(root.Id, Ct); return 0; }));
+        await Assert.ThrowsAsync<ConflictException>(() => InScopeAsync(async (c, _) => { await c.DeleteAsync(root.Id, null, Ct); return 0; }));
 
         // The tree cannot be turned into a loop.
         await Assert.ThrowsAsync<ConflictException>(() =>
-            InScopeAsync((c, _) => c.UpdateAsync(root.Id, new CategoryRequest("Electronics", ParentId: child.Id), Ct)));
+            InScopeAsync((c, _) => c.UpdateAsync(root.Id, new CategoryRequest("Electronics", ParentId: child.Id), null, Ct)));
 
         // A product needs an existing category.
         await Assert.ThrowsAsync<ValidationFailedException>(() =>
             InScopeAsync((_, p) => p.AddAsync(new ProductRequest("Ghost", CategoryId: int.MaxValue, Price: 1m, Amount: 1), Ct)));
 
         var updated = await InScopeAsync((_, p) => p.UpdateAsync(
-            product.Id, new ProductRequest("Phone X", child.Id, Price: 599.00m, Amount: 4), Ct));
+            product.Id, new ProductRequest("Phone X", child.Id, Price: 599.00m, Amount: 4), null, Ct));
         Assert.Equal("Phone X", updated.Name);
         Assert.Null(updated.Description);
 
         // Deleting a category deletes its products; the parent can go once it has no subcategories.
-        await InScopeAsync(async (c, _) => { await c.DeleteAsync(child.Id, Ct); return 0; });
-        await InScopeAsync(async (c, _) => { await c.DeleteAsync(root.Id, Ct); return 0; });
+        await InScopeAsync(async (c, _) => { await c.DeleteAsync(child.Id, null, Ct); return 0; });
+        await InScopeAsync(async (c, _) => { await c.DeleteAsync(root.Id, null, Ct); return 0; });
 
         Assert.Null(await InScopeAsync((c, _) => c.GetAsync(child.Id, Ct)));
         Assert.Null(await InScopeAsync((c, _) => c.GetAsync(root.Id, Ct)));

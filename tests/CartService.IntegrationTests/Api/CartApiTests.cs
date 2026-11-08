@@ -65,6 +65,42 @@ public sealed class CartApiTests : IDisposable
         Assert.Equal(2, (int)bob["items"]![0]!["id"]!);
     }
 
+    [Fact]
+    public async Task AddItem_SameItemAgainWithoutImage_KeepsTheImage()
+    {
+        await AddAsync("alice", new { id = 1, name = "Mug", price = 9.5m, quantity = 1, image = "https://cdn.example.com/mug.png" });
+
+        var response = await AddAsync("alice", Mug());
+
+        var line = (await response.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal("https://cdn.example.com/mug.png", (string)line["image"]!);
+        Assert.Equal(2, (int)line["quantity"]!);
+    }
+
+    [Fact]
+    public async Task AddItem_ManyRequestsAtOnce_AreAllCounted()
+    {
+        var responses = await Task.WhenAll(Enumerable.Range(1, 60).Select(_ => AddAsync("alice", Mug(2))));
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        var items = (await _client.GetFromJsonAsync<JsonArray>(Url("/api/v2/carts/alice")))!;
+        Assert.Equal(120, (int)Assert.Single(items)!["quantity"]!);
+    }
+
+    [Fact]
+    public async Task AddAndDelete_AtOnce_LeaveAConsistentCart()
+    {
+        await Task.WhenAll(Enumerable.Range(1, 30).Select(i => AddAsync("alice", new { id = i, name = "Item", price = 1m, quantity = 1 })));
+
+        await Task.WhenAll(
+            Enumerable.Range(1, 30).Where(i => i % 2 == 0).Select(i => _client.DeleteAsync(Url($"/api/v1/carts/alice/items/{i}")))
+                .Concat(Enumerable.Range(31, 10).Select(async i => (await AddAsync("alice", new { id = i, name = "Item", price = 1m, quantity = 1 }))
+                    .EnsureSuccessStatusCode())));
+
+        var ids = (await _client.GetFromJsonAsync<JsonArray>(Url("/api/v2/carts/alice")))!.Select(i => (int)i!["id"]!).Order().ToList();
+        Assert.Equal(Enumerable.Range(1, 30).Where(i => i % 2 == 1).Concat(Enumerable.Range(31, 10)), ids);
+    }
+
     [Theory]
     [InlineData("{\"id\":0,\"name\":\"Mug\",\"price\":1,\"quantity\":1}")]
     [InlineData("{\"id\":1,\"name\":\"\",\"price\":1,\"quantity\":1}")]
@@ -207,6 +243,19 @@ public sealed class CartApiTests : IDisposable
         Assert.Contains("400", add["responses"]!.AsObject().Select(r => r.Key));
         var remove = paths[$"/api/{document}/carts/{{key}}/items/{{itemId}}"]!["delete"]!;
         Assert.Equal("Removes an item from a cart.", (string)remove["summary"]!);
+    }
+
+    [Fact]
+    public async Task OpenApiDocument_StatesLimitsAndErrorMediaTypes()
+    {
+        var json = (await _client.GetFromJsonAsync<JsonObject>(Url("/openapi/v1.json")))!;
+
+        var schema = json["components"]!["schemas"]!["AddCartItemRequest"]!["properties"]!;
+        Assert.Equal(50, (int)schema["name"]!["maxLength"]!);
+        Assert.Equal(1, (int)schema["quantity"]!["minimum"]!);
+        var responses = json["paths"]!["/api/v1/carts/{key}"]!["get"]!["responses"]!.AsObject();
+        Assert.Equal(["application/problem+json"], responses["404"]!["content"]!.AsObject().Select(c => c.Key));
+        Assert.Equal(["application/json"], responses["200"]!["content"]!.AsObject().Select(c => c.Key));
     }
 
     [Fact]

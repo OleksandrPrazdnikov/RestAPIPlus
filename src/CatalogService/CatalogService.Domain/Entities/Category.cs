@@ -27,7 +27,14 @@ public sealed class Category
     /// <summary>Parent category, referenced by id because categories are aggregates of their own.</summary>
     public int? ParentId { get; private set; }
 
-    public void Update(string name, Uri? image, int? parentId) => Apply(name, image, parentId);
+    /// <summary>Starts at 0 and grows with every update; it detects that someone else changed the category in the meantime.</summary>
+    public int Version { get; private set; }
+
+    public void Update(string name, Uri? image, int? parentId)
+    {
+        Apply(name, image, parentId);
+        Version++;
+    }
 
     private void Apply(string name, Uri? image, int? parentId)
     {

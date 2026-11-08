@@ -298,6 +298,25 @@ public sealed class CatalogApiTests : IClassFixture<CatalogDatabaseFixture>, IDi
     }
 
     [Fact]
+    public async Task OpenApiDocument_StatesLimitsDescriptionsAndErrorMediaTypes()
+    {
+        var json = (await _client.GetFromJsonAsync<JsonObject>(new Uri("/openapi/v1.json", UriKind.Relative)))!;
+
+        var schema = json["components"]!["schemas"]!["SaveProductRequest"]!["properties"]!;
+        Assert.Equal(50, (int)schema["name"]!["maxLength"]!);
+        Assert.Equal(1, (int)schema["amount"]!["minimum"]!);
+        Assert.Equal("Name, at most 50 characters.", (string)schema["name"]!["description"]!);
+        Assert.Equal("Catalog Service API", (string)json["info"]!["title"]!);
+
+        var put = json["paths"]!["/api/v1/products/{id}"]!["put"]!;
+        Assert.Equal("Replaces the data of a product.", (string)put["summary"]!);
+        var responses = put["responses"]!.AsObject();
+        Assert.Contains("412", responses.Select(r => r.Key));
+        Assert.Equal(["application/problem+json"], responses["412"]!["content"]!.AsObject().Select(c => c.Key));
+        Assert.Equal(["application/json"], responses["200"]!["content"]!.AsObject().Select(c => c.Key));
+    }
+
+    [Fact]
     public async Task OpenApiDocument_ListsEveryRequiredOperation()
     {
         var json = (await _client.GetFromJsonAsync<JsonObject>(new Uri("/openapi/v1.json", UriKind.Relative)))!;

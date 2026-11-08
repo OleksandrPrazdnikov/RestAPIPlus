@@ -31,8 +31,14 @@ public sealed class Product
 
     public int Amount { get; private set; }
 
-    public void Update(string name, string? description, Uri? image, int categoryId, decimal price, int amount) =>
+    /// <summary>Starts at 0 and grows with every update; it detects that someone else changed the product in the meantime.</summary>
+    public int Version { get; private set; }
+
+    public void Update(string name, string? description, Uri? image, int categoryId, decimal price, int amount)
+    {
         Apply(name, description, image, categoryId, price, amount);
+        Version++;
+    }
 
     private void Apply(string name, string? description, Uri? image, int categoryId, decimal price, int amount)
     {

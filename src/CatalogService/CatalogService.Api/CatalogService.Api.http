@@ -46,6 +46,13 @@ Content-Type: application/json
   "amount": 10
 }
 
+### The ETag header of a GET is the version of the product; sending it as If-Match makes the change safe (412 if someone else changed it first)
+PUT {{host}}/api/v1/products/1
+Content-Type: application/json
+If-Match: "0"
+
+{ "name": "Phone X", "categoryId": 1, "price": 599.00, "amount": 4 }
+
 ###
 PUT {{host}}/api/v1/products/1
 Content-Type: application/json

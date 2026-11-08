@@ -27,12 +27,13 @@ public sealed class ProductService(IProductRepository products, ICategoryReposit
         return product;
     }
 
-    public async Task<Product> UpdateAsync(int id, ProductRequest request, CancellationToken cancellationToken)
+    public async Task<Product> UpdateAsync(int id, ProductRequest request, int? expectedVersion, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         var product = await products.GetAsync(id, cancellationToken).ConfigureAwait(false)
             ?? throw NotFoundException.For(nameof(Product), id);
+        EnsureVersion(product, expectedVersion);
 
         await EnsureCategoryExistsAsync(request.CategoryId, cancellationToken).ConfigureAwait(false);
 
@@ -41,12 +42,21 @@ public sealed class ProductService(IProductRepository products, ICategoryReposit
         return product;
     }
 
-    public async Task DeleteAsync(int id, CancellationToken cancellationToken)
+    public async Task DeleteAsync(int id, int? expectedVersion, CancellationToken cancellationToken)
     {
         var product = await products.GetAsync(id, cancellationToken).ConfigureAwait(false)
             ?? throw NotFoundException.For(nameof(Product), id);
+        EnsureVersion(product, expectedVersion);
 
         await products.DeleteAsync(product, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void EnsureVersion(Product product, int? expectedVersion)
+    {
+        if (expectedVersion is { } expected && expected != product.Version)
+        {
+            throw PreconditionFailedException.For(nameof(Product), product.Id);
+        }
     }
 
     private async Task EnsureCategoryExistsAsync(int categoryId, CancellationToken cancellationToken)

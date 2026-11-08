@@ -26,12 +26,15 @@ public sealed class CartRepositoryTests : IDisposable
         _database.Dispose();
     }
 
+    private static Task Store(ICartRepository repository, Cart cart) =>
+        repository.UpdateAsync(cart.Key, _ => cart, Ct);
+
     [Fact]
-    public async Task SaveAsync_ThenGetAsync_RoundTripsEveryField()
+    public async Task UpdateAsync_ThenGetAsync_RoundTripsEveryField()
     {
         var repository = _provider.GetRequiredService<ICartRepository>();
         var image = new Uri("https://cdn.example.com/mug.png");
-        await repository.SaveAsync(new Cart("alice", [new CartItem(1, "Mug", image, 1234567.89m, 3), new CartItem(2, "Cup", null, 0m, 1)]), Ct);
+        await Store(repository, new Cart("alice", [new CartItem(1, "Mug", image, 1234567.89m, 3), new CartItem(2, "Cup", null, 0m, 1)]));
 
         var loaded = await repository.GetAsync("alice", Ct);
 
@@ -51,22 +54,83 @@ public sealed class CartRepositoryTests : IDisposable
         Assert.Null(await _provider.GetRequiredService<ICartRepository>().GetAsync("nobody", Ct));
 
     [Fact]
-    public async Task SaveAsync_ExistingKey_ReplacesTheCart()
+    public async Task UpdateAsync_ExistingKey_ReplacesTheCart()
     {
         var repository = _provider.GetRequiredService<ICartRepository>();
-        await repository.SaveAsync(new Cart("alice", [new CartItem(1, "Mug", null, 1m, 1)]), Ct);
+        await Store(repository, new Cart("alice", [new CartItem(1, "Mug", null, 1m, 1)]));
 
-        await repository.SaveAsync(new Cart("alice", [new CartItem(2, "Cup", null, 1m, 1)]), Ct);
+        await Store(repository, new Cart("alice", [new CartItem(2, "Cup", null, 1m, 1)]));
 
         var loaded = (await repository.GetAsync("alice", Ct))!;
         Assert.Equal([2], loaded.Items.Select(i => i.Id));
     }
 
     [Fact]
+    public async Task UpdateAsync_PassesTheStoredCartToTheChange_OrNullForANewKey()
+    {
+        var repository = _provider.GetRequiredService<ICartRepository>();
+        var seen = new List<int?>();
+
+        await repository.UpdateAsync("alice", cart => { seen.Add(cart?.Items.Count); return new Cart("alice", [new CartItem(1, "Mug", null, 1m, 1)]); }, Ct);
+        await repository.UpdateAsync("alice", cart => { seen.Add(cart?.Items.Count); return cart!; }, Ct);
+
+        Assert.Equal<int?[]>([null, 1], [.. seen]);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WhenTheChangeThrows_StoresNothing()
+    {
+        var repository = _provider.GetRequiredService<ICartRepository>();
+        await Store(repository, new Cart("alice", [new CartItem(1, "Mug", null, 1m, 1)]));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            repository.UpdateAsync("alice", cart => { cart!.AddItem(new CartItem(2, "Cup", null, 1m, 1)); throw new InvalidOperationException(); }, Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            repository.UpdateAsync("bob", _ => throw new InvalidOperationException(), Ct));
+
+        Assert.Single((await repository.GetAsync("alice", Ct))!.Items);
+        Assert.Null(await repository.GetAsync("bob", Ct));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ChangingTheKey_IsRejected()
+    {
+        var repository = _provider.GetRequiredService<ICartRepository>();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repository.UpdateAsync("alice", _ => new Cart("mallory"), Ct));
+
+        Assert.Null(await repository.GetAsync("mallory", Ct));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ConcurrentUpdatesOfOneCart_NeverOverwriteEachOther()
+    {
+        var repository = _provider.GetRequiredService<ICartRepository>();
+
+        await Parallel.ForEachAsync(
+            Enumerable.Range(1, 200),
+            new ParallelOptions { MaxDegreeOfParallelism = 16 },
+            async (i, ct) => await repository.UpdateAsync(
+                "alice",
+                cart =>
+                {
+                    cart ??= new Cart("alice");
+                    cart.AddItem(new CartItem(1, "Mug", null, 1m, 1));
+                    cart.AddItem(new CartItem(1000 + i, "Unique", null, 1m, 1));
+                    return cart;
+                },
+                ct));
+
+        var loaded = (await repository.GetAsync("alice", Ct))!;
+        Assert.Equal(200, loaded.Items.Single(item => item.Id == 1).Quantity);
+        Assert.Equal(201, loaded.Items.Count);
+    }
+
+    [Fact]
     public async Task Keys_AreCaseSensitiveAndKeptVerbatim()
     {
         var repository = _provider.GetRequiredService<ICartRepository>();
-        await repository.SaveAsync(new Cart("Alice", [new CartItem(1, "Mug", null, 1m, 1)]), Ct);
+        await Store(repository, new Cart("Alice", [new CartItem(1, "Mug", null, 1m, 1)]));
 
         Assert.NotNull(await repository.GetAsync("Alice", Ct));
         Assert.Null(await repository.GetAsync("alice", Ct));
@@ -75,7 +139,7 @@ public sealed class CartRepositoryTests : IDisposable
     [Fact]
     public async Task Carts_SurviveReopeningTheDatabase()
     {
-        await _provider.GetRequiredService<ICartRepository>().SaveAsync(new Cart("alice", [new CartItem(1, "Mug", null, 1m, 1)]), Ct);
+        await Store(_provider.GetRequiredService<ICartRepository>(), new Cart("alice", [new CartItem(1, "Mug", null, 1m, 1)]));
         await _provider.DisposeAsync();
 
         await using var reopened = new ServiceCollection().AddCartApplication().AddCartInfrastructure(_database.ConnectionString).BuildServiceProvider();

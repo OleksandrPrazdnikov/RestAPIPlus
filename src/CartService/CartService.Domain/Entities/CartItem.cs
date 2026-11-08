@@ -25,5 +25,7 @@ public sealed class CartItem
 
     public int Quantity { get; }
 
-    internal CartItem WithQuantity(long quantity) => new(Id, Name, Image, Price, Rules.Quantity(quantity));
+    /// <summary>This item added on top of <paramref name="existing"/>: quantities are summed, a missing image is taken over.</summary>
+    internal CartItem MergedWith(CartItem existing) =>
+        new(Id, Name, Image ?? existing.Image, Price, Rules.Quantity((long)existing.Quantity + Quantity));
 }
