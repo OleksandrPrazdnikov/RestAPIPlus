@@ -1,12 +1,13 @@
 # RestAPIPlus
 
-Репозиторий содержит два задания:
+Репозиторий содержит три задания:
 
 1. **Архитектура (task1).** Решение домашнего задания (`arch-hometask.jpg`): анализ текущей системы (Warehouse WinForms, BackOffice, Online Shop, Mobile App Service, общая SQL-база, сторонняя отчётность) и каркас целевого бэкенда.
    * Анализ проблем, целевая схема и план миграции: [docs/architecture.md](docs/architecture.md)
    * English documentation with diagrams: [docs/en/README.md](docs/en/README.md), всё одним файлом: [docs/en/architecture-homework.pdf](docs/en/architecture-homework.pdf)
    * Код: модульный монолит на .NET 10, который заменяет четыре копии Authentication/BLL/DAL одним API.
 2. **Catalog Service (task2).** Слои бизнес-логики (BLL) и доступа к данным (DAL) для каталога (категории и товары) по Clean Architecture, каждый слой в отдельной сборке, хранилище SQL Server, а поверх них REST API с версионированием и OpenAPI-документацией по каждой версии. Подробности, правила, API, тестируемость и точки расширения: [src/CatalogService/README.md](src/CatalogService/README.md).
+3. **Cart Service (task3, часть 2).** REST API корзины (получить корзину, добавить и удалить позицию) с версиями v1 и v2, хранилище LiteDB, документация OpenAPI генерируется при сборке из XML-комментариев. Подробности: [src/CartService/README.md](src/CartService/README.md).
 
 ## Структура
 
@@ -25,10 +26,13 @@ src/
     CatalogService.Application/     BLL: сервисы категорий и товаров, правила каталога, интерфейсы репозиториев (порты)
     CatalogService.Infrastructure/  DAL: EF Core + SQL Server, репозитории, миграция InitialCreate
     CatalogService.Api/             REST API (ASP.NET Core, контроллеры, версии v1 и v2, OpenAPI, гипермедиа-ссылки)
+  CartService/           task3, Cart Service, те же слои: Domain, Application, Infrastructure (LiteDB), Api
 tests/
   Shop.Tests/            юнит-тесты агрегата Order и сквозные тесты API через WebApplicationFactory
   CatalogService.UnitTests/         юнит-тесты домена, BLL и построения гипермедиа-ссылок (репозитории подменяются через NSubstitute)
   CatalogService.IntegrationTests/  интеграционные тесты DAL, BLL+DAL и HTTP API (WebApplicationFactory) на SQL Server LocalDB
+  CartService.UnitTests/            юнит-тесты домена корзины и её use case-ов
+  CartService.IntegrationTests/     интеграционные тесты репозитория LiteDB и HTTP API корзины, v1 и v2
 ```
 
 Зависимости слоёв Catalog Service направлены внутрь: `Infrastructure` → `Application` → `Domain`. `CatalogService.Api` это хост, он подключает `Application` и `Infrastructure` через `AddCatalogApplication()` и `AddCatalogInfrastructure(connectionString)`. Модульный монолит `Shop.*` и Catalog Service независимы друг от друга: Catalog Service не подключён к `Shop.Api`.
@@ -75,6 +79,8 @@ dotnet test
 ```bash
 dotnet test tests/Shop.Tests
 dotnet test tests/CatalogService.UnitTests
+dotnet test tests/CartService.UnitTests
+dotnet test tests/CartService.IntegrationTests       # LiteDB, внешние сервисы не нужны
 dotnet test tests/CatalogService.IntegrationTests   # нужен SQL Server LocalDB, либо CATALOG_TEST_SERVER с другим сервером
 ```
 
@@ -92,8 +98,24 @@ dotnet user-jwts create --project src/Shop.Api --name alice --role customer --au
 
 OpenAPI-описание в режиме разработки: `http://localhost:5080/openapi/v1.json`. В production адрес IdP задаётся в `appsettings.Production.json` (`Authentication:Schemes:Bearer:Authority`).
 
+## Cart Service API
+
+| Метод и путь | Действие |
+|--------------|----------|
+| `GET /api/v1/carts/{key}` | корзина: ключ и список позиций (`404`, если корзины нет) |
+| `GET /api/v2/carts/{key}` | только список позиций |
+| `POST /api/v{n}/carts/{key}/items` | добавить позицию, корзина создаётся при необходимости, `200` |
+| `DELETE /api/v{n}/carts/{key}/items/{itemId}` | удалить позицию, `200` (`404`, если корзины или позиции нет) |
+
+```bash
+dotnet run --project src/CartService/CartService.Api --launch-profile http   # http://localhost:5100, страница документации /scalar
+```
+
+Документы OpenAPI создаются при каждой сборке `CartService.Api` в `src/CartService/CartService.Api/openapi/` (по одному на версию) и отдаются в рантайме как `/openapi/v1.json` и `/openapi/v2.json`.
+
 ## Что намеренно упрощено
 
+* Cart Service хранит корзины во встроенной LiteDB: один экземпляр сервиса владеет файлом, одновременные записи в одну корзину не защищены от перезаписи (подробности в README сервиса).
 * Хранилища модулей `Shop.*` в памяти. В реальной системе у каждого модуля свой `DbContext` и своя схема в SQL Server. Catalog Service, в отличие от них, работает с настоящей SQL Server базой.
 * У Catalog Service нет UI и нет аутентификации: API открыт. Её добавляют в хосте `CatalogService.Api`, слои под ним не меняются.
 * Шина событий синхронная и внутрипроцессная. При выделении модуля в сервис она меняется на брокер с transactional outbox, обработчики уже идемпотентны.

@@ -16,7 +16,15 @@
     <Project Path="src/CatalogService/CatalogService.Domain/CatalogService.Domain.csproj" />
     <Project Path="src/CatalogService/CatalogService.Infrastructure/CatalogService.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/CartService/">
+    <Project Path="src/CartService/CartService.Api/CartService.Api.csproj" />
+    <Project Path="src/CartService/CartService.Application/CartService.Application.csproj" />
+    <Project Path="src/CartService/CartService.Domain/CartService.Domain.csproj" />
+    <Project Path="src/CartService/CartService.Infrastructure/CartService.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/CartService.IntegrationTests/CartService.IntegrationTests.csproj" />
+    <Project Path="tests/CartService.UnitTests/CartService.UnitTests.csproj" />
     <Project Path="tests/CatalogService.IntegrationTests/CatalogService.IntegrationTests.csproj" />
     <Project Path="tests/CatalogService.UnitTests/CatalogService.UnitTests.csproj" />
     <Project Path="tests/Shop.Tests/Shop.Tests.csproj" />
