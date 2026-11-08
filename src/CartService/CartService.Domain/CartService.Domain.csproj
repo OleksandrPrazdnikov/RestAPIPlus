@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>CartService.Domain</RootNamespace>
+  </PropertyGroup>
+</Project>
