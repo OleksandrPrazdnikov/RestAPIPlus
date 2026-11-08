@@ -33,12 +33,13 @@ public sealed class CategoryService(ICategoryRepository categories) : ICategoryS
         return category;
     }
 
-    public async Task<Category> UpdateAsync(int id, CategoryRequest request, CancellationToken cancellationToken)
+    public async Task<Category> UpdateAsync(int id, CategoryRequest request, int? expectedVersion, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         var category = await categories.GetAsync(id, cancellationToken).ConfigureAwait(false)
             ?? throw NotFoundException.For(nameof(Category), id);
+        EnsureVersion(category, expectedVersion);
 
         // The parent chain is checked before the entity is touched so a rejected update leaves it unchanged.
         if (request.ParentId is { } parentId)
@@ -51,10 +52,11 @@ public sealed class CategoryService(ICategoryRepository categories) : ICategoryS
         return category;
     }
 
-    public async Task DeleteAsync(int id, CancellationToken cancellationToken)
+    public async Task DeleteAsync(int id, int? expectedVersion, CancellationToken cancellationToken)
     {
         var category = await categories.GetAsync(id, cancellationToken).ConfigureAwait(false)
             ?? throw NotFoundException.For(nameof(Category), id);
+        EnsureVersion(category, expectedVersion);
 
         if (await categories.HasChildrenAsync(id, cancellationToken).ConfigureAwait(false))
         {
@@ -62,6 +64,14 @@ public sealed class CategoryService(ICategoryRepository categories) : ICategoryS
         }
 
         await categories.DeleteWithProductsAsync(category, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void EnsureVersion(Category category, int? expectedVersion)
+    {
+        if (expectedVersion is { } expected && expected != category.Version)
+        {
+            throw PreconditionFailedException.For(nameof(Category), category.Id);
+        }
     }
 
     private async Task EnsureValidParentAsync(int? categoryId, int parentId, CancellationToken cancellationToken)

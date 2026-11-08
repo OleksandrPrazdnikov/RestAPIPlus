@@ -31,8 +31,9 @@ public sealed class Cart
     public IReadOnlyList<CartItem> Items => _items;
 
     /// <summary>
-    /// Adds the item. When the cart already holds an item with the same id, the quantities are summed
-    /// and the name, image and price of the new item replace the old ones. Returns the resulting line.
+    /// Adds the item. When the cart already holds an item with the same id, the quantities are summed,
+    /// the name and price of the new item replace the old ones, and so does the image unless the new item has none.
+    /// Returns the resulting line.
     /// </summary>
     public CartItem AddItem(CartItem item)
     {
@@ -45,7 +46,7 @@ public sealed class Cart
             return item;
         }
 
-        var merged = item.WithQuantity((long)_items[index].Quantity + item.Quantity);
+        var merged = item.MergedWith(_items[index]);
         _items[index] = merged;
         return merged;
     }

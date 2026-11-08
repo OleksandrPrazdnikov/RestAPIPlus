@@ -24,6 +24,12 @@ Content-Type: application/json
 
 { "id": 2, "name": "Case", "price": 19.00, "quantity": 1 }
 
+### With "Catalog:BaseUrl" set, name and price come from the Catalog Service, whatever the request says
+POST {{host}}/api/v1/carts/alice/items
+Content-Type: application/json
+
+{ "id": 1, "name": "ignored", "price": 0.01, "quantity": 1 }
+
 ### Version 1: the cart model (key and items)
 GET {{host}}/api/v1/carts/alice
 

@@ -6,6 +6,12 @@ using CatalogService.Domain.Entities;
 namespace CatalogService.Api.Contracts;
 
 /// <summary>Body of POST and PUT on a product; PUT replaces every field.</summary>
+/// <param name="Name">Name, at most 50 characters.</param>
+/// <param name="CategoryId">Id of the category the product belongs to; it must exist.</param>
+/// <param name="Price">Price with at most two decimal places, not negative.</param>
+/// <param name="Amount">Number of units, a positive number.</param>
+/// <param name="Description">Optional description; it may contain HTML and is stored as sent, so whoever renders it must sanitize it.</param>
+/// <param name="Image">Optional absolute http or https URL of the picture.</param>
 public sealed record SaveProductRequest(
     [Required, StringLength(Product.NameMaxLength)] string Name,
     int CategoryId,
@@ -14,6 +20,15 @@ public sealed record SaveProductRequest(
     string? Description = null,
     Uri? Image = null);
 
+/// <summary>A product.</summary>
+/// <param name="Id">Identifier of the product.</param>
+/// <param name="Name">Name.</param>
+/// <param name="Description">Description, possibly HTML.</param>
+/// <param name="Image">URL of the picture, if there is one.</param>
+/// <param name="CategoryId">Id of the category the product belongs to.</param>
+/// <param name="Price">Price.</param>
+/// <param name="Amount">Number of units.</param>
+/// <param name="Links">What can be done next (only on the endpoints that serve hypermedia).</param>
 public sealed record ProductResponse(
     int Id,
     string Name,

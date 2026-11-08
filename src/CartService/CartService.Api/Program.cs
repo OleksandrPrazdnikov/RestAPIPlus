@@ -1,55 +1,39 @@
-using System.Text.Json.Serialization;
-using Asp.Versioning;
-using CartService.Api.ErrorHandling;
+using ApiCommon;
 using CartService.Application;
+using CartService.Application.Exceptions;
+using CartService.Domain.Exceptions;
 using CartService.Infrastructure;
-using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("Cart")
     ?? throw new InvalidOperationException("Connection string 'Cart' is not configured.");
-builder.Services.AddCartApplication().AddCartInfrastructure(connectionString);
 
-builder.Services.AddControllers()
-    .AddJsonOptions(options => options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull);
+// Optional: with a catalog address the cart takes name and price of an item from the Catalog Service.
+var catalogBaseUrl = builder.Configuration["Catalog:BaseUrl"];
+builder.Services.AddCartApplication().AddCartInfrastructure(
+    connectionString,
+    string.IsNullOrWhiteSpace(catalogBaseUrl) ? null : new Uri(catalogBaseUrl));
 
-builder.Services.AddProblemDetails();
-builder.Services.AddExceptionHandler<CartExceptionHandler>();
-
-// The version is part of the URL (/api/v1/...). Every version gets an OpenAPI document of its own.
+// AddServiceApi has already called AddApiExplorer, the analyzer just cannot see it across the project boundary.
+#pragma warning disable AV0031
 builder.Services
-    .AddApiVersioning(options =>
+    .AddServiceApi(exception => exception switch
     {
-        options.DefaultApiVersion = new ApiVersion(1, 0);
-        options.AssumeDefaultVersionWhenUnspecified = false;
-        options.ReportApiVersions = true;
-        options.ApiVersionReader = new UrlSegmentApiVersionReader();
+        ValidationFailedException => new ExceptionMapping(StatusCodes.Status400BadRequest, "Validation failed"),
+        NotFoundException => new ExceptionMapping(StatusCodes.Status404NotFound, "Resource not found"),
+        CatalogUnavailableException => new ExceptionMapping(StatusCodes.Status503ServiceUnavailable, "Catalog unavailable"),
+        _ => null,
     })
-    .AddMvc()
-    .AddApiExplorer(options =>
-    {
-        options.GroupNameFormat = "'v'V";
-        options.SubstituteApiVersionInUrl = true;
-    })
-    .AddOpenApi(options => options.Document.AddDocumentTransformer((document, _, _) =>
-    {
-        document.Info ??= new();
-        document.Info.Title = "Cart Service API";
-        document.Info.Description = options.Description.ApiVersion.MajorVersion == 1
+    .AddOpenApi(options => options.ConfigureServiceDocument(
+        "Cart Service API",
+        major => major == 1
             ? "Shopping carts. Version 1: getting a cart returns the cart model, its key and its items."
-            : "Shopping carts. Version 2: getting a cart returns the list of its items.";
-        return Task.CompletedTask;
-    }));
+            : "Shopping carts. Version 2: getting a cart returns the list of its items."));
+#pragma warning restore AV0031
 
 var app = builder.Build();
-
-app.UseExceptionHandler();
-app.UseStatusCodePages();
-
-app.MapOpenApi().WithDocumentPerVersion();
-app.MapScalarApiReference(options => options.AddDocuments("v1", "v2"));
-app.MapControllers();
+app.UseServiceApi();
 
 await app.RunAsync();
 

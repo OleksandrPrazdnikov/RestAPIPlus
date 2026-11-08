@@ -1,9 +1,8 @@
-using System.Text.Json.Serialization;
-using Asp.Versioning;
-using CatalogService.Api.ErrorHandling;
+using ApiCommon;
 using CatalogService.Application;
+using CatalogService.Application.Exceptions;
+using CatalogService.Domain.Exceptions;
 using CatalogService.Infrastructure;
-using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,37 +10,26 @@ var connectionString = builder.Configuration.GetConnectionString("Catalog")
     ?? throw new InvalidOperationException("Connection string 'Catalog' is not configured.");
 builder.Services.AddCatalogApplication().AddCatalogInfrastructure(connectionString);
 
-builder.Services.AddControllers()
-    .AddJsonOptions(options => options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull);
-
-builder.Services.AddProblemDetails();
-builder.Services.AddExceptionHandler<CatalogExceptionHandler>();
-
-// The version is part of the URL (/api/v1/...). Every version gets an OpenAPI document of its own.
+// AddServiceApi has already called AddApiExplorer, the analyzer just cannot see it across the project boundary.
+#pragma warning disable AV0031
 builder.Services
-    .AddApiVersioning(options =>
+    .AddServiceApi(exception => exception switch
     {
-        options.DefaultApiVersion = new ApiVersion(1, 0);
-        options.AssumeDefaultVersionWhenUnspecified = false;
-        options.ReportApiVersions = true;
-        options.ApiVersionReader = new UrlSegmentApiVersionReader();
+        ValidationFailedException => new ExceptionMapping(StatusCodes.Status400BadRequest, "Validation failed"),
+        NotFoundException => new ExceptionMapping(StatusCodes.Status404NotFound, "Resource not found"),
+        ConflictException => new ExceptionMapping(StatusCodes.Status409Conflict, "Conflict with the current state"),
+        PreconditionFailedException => new ExceptionMapping(StatusCodes.Status412PreconditionFailed, "Precondition failed"),
+        _ => null,
     })
-    .AddMvc()
-    .AddApiExplorer(options =>
-    {
-        options.GroupNameFormat = "'v'V";
-        options.SubstituteApiVersionInUrl = true;
-    })
-    .AddOpenApi();
+    .AddOpenApi(options => options.ConfigureServiceDocument(
+        "Catalog Service API",
+        major => major == 1
+            ? "Categories and products of the catalog. Version 1: the list of categories is a plain array."
+            : "Categories and products of the catalog. Version 2: the list of categories is paginated."));
+#pragma warning restore AV0031
 
 var app = builder.Build();
-
-app.UseExceptionHandler();
-app.UseStatusCodePages();
-
-app.MapOpenApi().WithDocumentPerVersion();
-app.MapScalarApiReference(options => options.AddDocuments("v1", "v2"));
-app.MapControllers();
+app.UseServiceApi();
 
 await app.RunAsync();
 

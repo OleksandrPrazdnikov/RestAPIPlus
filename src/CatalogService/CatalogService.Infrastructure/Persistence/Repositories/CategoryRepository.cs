@@ -31,13 +31,13 @@ public sealed class CategoryRepository(CatalogDbContext context) : ICategoryRepo
     public async Task UpdateAsync(Category category, CancellationToken cancellationToken)
     {
         context.Categories.Update(category);
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await context.SaveChangesOrConflictAsync(nameof(Category), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task DeleteAsync(Category category, CancellationToken cancellationToken)
     {
         context.Categories.Remove(category);
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await context.SaveChangesOrConflictAsync(nameof(Category), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task DeleteWithProductsAsync(Category category, CancellationToken cancellationToken)
@@ -48,7 +48,7 @@ public sealed class CategoryRepository(CatalogDbContext context) : ICategoryRepo
             await context.Products.Where(p => p.CategoryId == category.Id)
                 .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
             context.Categories.Remove(category);
-            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await context.SaveChangesOrConflictAsync(nameof(Category), cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
     }

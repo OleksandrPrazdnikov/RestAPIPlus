@@ -17,7 +17,8 @@ CatalogService.Domain                 entities and their invariants
 | `CatalogService.Domain` | `Category`, `Product`, validation rules, `CatalogException` / `ValidationFailedException` | nothing |
 | `CatalogService.Application` | `ICategoryService`, `IProductService`, their implementations, `ICategoryRepository` / `IProductRepository` (ports), `NotFoundException`, `ConflictException`, `AddCatalogApplication()` | Domain |
 | `CatalogService.Infrastructure` | `CatalogDbContext`, entity configurations, repositories, `InitialCreate` migration, `AddCatalogInfrastructure(connectionString)` | Application, EF Core, SQL Server |
-| `CatalogService.Api` | Controllers, request/response contracts, hypermedia links, exception to `ProblemDetails` mapping, API versioning, OpenAPI | Application, Infrastructure (only to compose them in DI) |
+| `CatalogService.Api` | Controllers, request/response contracts, hypermedia links, ETag / If-Match handling, the mapping of exceptions to HTTP codes | Application, Infrastructure (only to compose them in DI), `ApiCommon` |
+| `ApiCommon` (`src/ApiCommon`) | What every service API shares: controllers + JSON setup, URL-segment versioning, problem details handler driven by a per-service exception mapping, one OpenAPI document per version, `/scalar`, and the OpenAPI fixes below | ASP.NET Core only; no service knows another |
 
 ## Model and rules
 
@@ -57,17 +58,21 @@ The connection string is `ConnectionStrings:Catalog` (LocalDB by default). The A
 | List categories | `GET /api/v1/categories` (v2: `?page=&pageSize=`, paginated) | 200 | 400 (bad paging, v2) |
 | Get category | `GET /api/v1/categories/{id}` | 200 with links | 404 |
 | Add category | `POST /api/v1/categories` | 201 + `Location` | 400 |
-| Update category | `PUT /api/v1/categories/{id}` | 200 | 400, 404, 409 (loop) |
-| Delete category with its products | `DELETE /api/v1/categories/{id}` | 204 | 404, 409 (has subcategories) |
+| Update category | `PUT /api/v1/categories/{id}` (optional `If-Match`) | 200 + `ETag` | 400, 404, 409 (loop, lost race), 412 (stale `If-Match`) |
+| Delete category with its products | `DELETE /api/v1/categories/{id}` (optional `If-Match`) | 204 | 404, 409 (has subcategories), 412 |
 | List products | `GET /api/v1/products?categoryId=&page=&pageSize=` | 200 + page links | 400 (bad paging) |
 | Get product | `GET /api/v1/products/{id}` | 200 with links | 404 |
 | Add product | `POST /api/v1/products` | 201 + `Location` | 400 (invalid data, unknown category) |
-| Update product | `PUT /api/v1/products/{id}` | 200 | 400, 404 |
-| Delete product | `DELETE /api/v1/products/{id}` | 204 | 404 |
+| Update product | `PUT /api/v1/products/{id}` (optional `If-Match`) | 200 + `ETag` | 400, 404, 409 (lost race), 412 |
+| Delete product | `DELETE /api/v1/products/{id}` (optional `If-Match`) | 204 | 404, 412 |
 
 **Richardson maturity model.** Level 2 everywhere: resources have their own URIs (`/categories/{id}`), the HTTP verb carries the action (`GET` is safe, `PUT` and `DELETE` are idempotent), status codes carry the outcome (201 + `Location`, 204, 400, 404, 409) and errors are RFC 9457 problem details. Level 3 (hypermedia) on a few endpoints: `GET /api/v{n}` (entry point), `GET` of one category or product (links `self`, `update`, `delete`, `category` / `parent` / `products`) and `GET /api/v{n}/products` (links `self`, `first`, `prev`, `next`, `last`, `create`, and `self` on every item). A link is `{ "rel", "href", "method" }`; hrefs keep the API version the client started with.
 
-**Versioning and OpenAPI.** The version is a URL segment (`/api/v1/...`). Version 2 differs from version 1 in one place: the list of categories is paginated and returns links to neighbouring pages, in v1 it is a plain array. Each version has its own OpenAPI document, `/openapi/v1.json` and `/openapi/v2.json`, listing only the operations of that version; `/scalar` renders both. A new version is a new `[ApiVersion]` on the controllers and, for actions that change, `[MapToApiVersion]`; documents follow automatically.
+**Optimistic concurrency (ETag / If-Match).** `Category` and `Product` carry a `Version` that starts at 0 and grows with every successful update. `GET` of one category or product, `POST` and `PUT` return it as the `ETag` header (`"3"`). Send it back as `If-Match` on `PUT` or `DELETE` and the change is applied only if nobody changed the resource since you read it, otherwise the answer is `412 Precondition Failed` and nothing is written. Without `If-Match` (or with `*`) the call replaces whatever is stored, as before. Independently of the header, the version is an EF Core concurrency token, so two requests that race between reading and writing cannot both win: the loser gets `409 Conflict`. A value in `If-Match` that is not one of our versions never matches (412).
+
+**Versioning and OpenAPI.** The version is a URL segment (`/api/v1/...`). Version 2 differs from version 1 in one place: the list of categories is paginated and returns links to neighbouring pages, in v1 it is a plain array. Each version has its own OpenAPI document, `/openapi/v1.json` and `/openapi/v2.json`, listing only the operations of that version; `/scalar` renders both.
+
+**Self-documenting.** Controllers and contracts have XML documentation; `GenerateDocumentationFile` is on and the generator turns the comments into summaries, remarks and descriptions. The documents are also written **during every build** of `CatalogService.Api` (`Microsoft.Extensions.ApiDescription.Server`) to `src/CatalogService/CatalogService.Api/openapi/` (git-ignored; `CatalogService.Api.json` is v1, `CatalogService.Api_v2.json` is v2). `ApiCommon` post-processes them: limits declared on record constructor parameters (`[StringLength(50)]`, `[Range(1, ...)]`), which the generator ignores, appear as `maxLength` / `minimum` / `maximum`, the useless `text/plain` and `text/json` media types are removed, and error responses are `application/problem+json`. The `.AddOpenApi(...)` call stays in each API's `Program.cs` on purpose: the XML comments generator only sees call sites in the project it compiles. A new version is a new `[ApiVersion]` on the controllers and, for actions that change, `[MapToApiVersion]`; documents follow automatically.
 
 ## Using it
 

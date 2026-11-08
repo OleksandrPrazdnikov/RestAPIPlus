@@ -75,7 +75,7 @@ public class ProductServiceTests
     {
         _products.GetAsync(5, Arg.Any<CancellationToken>()).Returns((Product?)null);
 
-        await Assert.ThrowsAsync<NotFoundException>(() => _service.UpdateAsync(5, Request(), CancellationToken.None));
+        await Assert.ThrowsAsync<NotFoundException>(() => _service.UpdateAsync(5, Request(), null, CancellationToken.None));
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public class ProductServiceTests
         _products.GetAsync(5, Arg.Any<CancellationToken>()).Returns(product);
 
         await Assert.ThrowsAsync<ValidationFailedException>(() =>
-            _service.UpdateAsync(5, Request(categoryId: 99, name: "Changed"), CancellationToken.None));
+            _service.UpdateAsync(5, Request(categoryId: 99, name: "Changed"), null, CancellationToken.None));
 
         Assert.Equal("Mug", product.Name);
         await _products.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
@@ -97,7 +97,7 @@ public class ProductServiceTests
         var product = new Product("Mug", null, null, 1, 9.50m, 5);
         _products.GetAsync(5, Arg.Any<CancellationToken>()).Returns(product);
 
-        var result = await _service.UpdateAsync(5, Request(name: "Big mug", amount: 8), CancellationToken.None);
+        var result = await _service.UpdateAsync(5, Request(name: "Big mug", amount: 8), null, CancellationToken.None);
 
         Assert.Equal("Big mug", result.Name);
         Assert.Equal(8, result.Amount);
@@ -109,7 +109,7 @@ public class ProductServiceTests
     {
         _products.GetAsync(5, Arg.Any<CancellationToken>()).Returns((Product?)null);
 
-        await Assert.ThrowsAsync<NotFoundException>(() => _service.DeleteAsync(5, CancellationToken.None));
+        await Assert.ThrowsAsync<NotFoundException>(() => _service.DeleteAsync(5, null, CancellationToken.None));
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class ProductServiceTests
         var product = new Product("Mug", null, null, 1, 9.50m, 5);
         _products.GetAsync(5, Arg.Any<CancellationToken>()).Returns(product);
 
-        await _service.DeleteAsync(5, CancellationToken.None);
+        await _service.DeleteAsync(5, null, CancellationToken.None);
 
         await _products.Received(1).DeleteAsync(product, Arg.Any<CancellationToken>());
     }

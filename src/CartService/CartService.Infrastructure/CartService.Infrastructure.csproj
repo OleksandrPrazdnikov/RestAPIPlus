@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="LiteDB" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
     <ProjectReference Include="..\CartService.Application\CartService.Application.csproj" />
   </ItemGroup>
 </Project>

@@ -57,7 +57,7 @@ public class CategoryServiceTests
         _categories.GetAsync(7, Arg.Any<CancellationToken>()).Returns((Category?)null);
 
         await Assert.ThrowsAsync<NotFoundException>(() =>
-            _service.UpdateAsync(7, new CategoryRequest("Books"), CancellationToken.None));
+            _service.UpdateAsync(7, new CategoryRequest("Books"), null, CancellationToken.None));
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public class CategoryServiceTests
         _categories.GetAsync(3, Arg.Any<CancellationToken>()).Returns(grandchild);
 
         await Assert.ThrowsAsync<ConflictException>(() =>
-            _service.UpdateAsync(1, new CategoryRequest("Renamed", ParentId: 3), CancellationToken.None));
+            _service.UpdateAsync(1, new CategoryRequest("Renamed", ParentId: 3), null, CancellationToken.None));
 
         Assert.Equal("Root", root.Name);
         Assert.Null(root.ParentId);
@@ -85,7 +85,7 @@ public class CategoryServiceTests
         _categories.GetAsync(1, Arg.Any<CancellationToken>()).Returns(WithId(1));
 
         await Assert.ThrowsAsync<ConflictException>(() =>
-            _service.UpdateAsync(1, new CategoryRequest("Category", ParentId: 1), CancellationToken.None));
+            _service.UpdateAsync(1, new CategoryRequest("Category", ParentId: 1), null, CancellationToken.None));
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public class CategoryServiceTests
         _categories.GetAsync(1, Arg.Any<CancellationToken>()).Returns(category);
         _categories.GetAsync(2, Arg.Any<CancellationToken>()).Returns(newParent);
 
-        var result = await _service.UpdateAsync(1, new CategoryRequest("New", ParentId: 2), CancellationToken.None);
+        var result = await _service.UpdateAsync(1, new CategoryRequest("New", ParentId: 2), null, CancellationToken.None);
 
         Assert.Equal("New", result.Name);
         Assert.Equal(2, result.ParentId);
@@ -108,7 +108,7 @@ public class CategoryServiceTests
     {
         _categories.GetAsync(9, Arg.Any<CancellationToken>()).Returns((Category?)null);
 
-        await Assert.ThrowsAsync<NotFoundException>(() => _service.DeleteAsync(9, CancellationToken.None));
+        await Assert.ThrowsAsync<NotFoundException>(() => _service.DeleteAsync(9, null, CancellationToken.None));
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public class CategoryServiceTests
         _categories.GetAsync(1, Arg.Any<CancellationToken>()).Returns(WithId(1));
         _categories.HasChildrenAsync(1, Arg.Any<CancellationToken>()).Returns(true);
 
-        await Assert.ThrowsAsync<ConflictException>(() => _service.DeleteAsync(1, CancellationToken.None));
+        await Assert.ThrowsAsync<ConflictException>(() => _service.DeleteAsync(1, null, CancellationToken.None));
 
         await _categories.DidNotReceiveWithAnyArgs().DeleteWithProductsAsync(default!, default);
     }
@@ -128,7 +128,7 @@ public class CategoryServiceTests
         var category = WithId(1);
         _categories.GetAsync(1, Arg.Any<CancellationToken>()).Returns(category);
 
-        await _service.DeleteAsync(1, CancellationToken.None);
+        await _service.DeleteAsync(1, null, CancellationToken.None);
 
         await _categories.Received(1).DeleteWithProductsAsync(category, Arg.Any<CancellationToken>());
     }

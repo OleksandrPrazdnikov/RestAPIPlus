@@ -33,12 +33,12 @@ public sealed class ProductRepository(CatalogDbContext context) : IProductReposi
     public async Task UpdateAsync(Product product, CancellationToken cancellationToken)
     {
         context.Products.Update(product);
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await context.SaveChangesOrConflictAsync(nameof(Product), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task DeleteAsync(Product product, CancellationToken cancellationToken)
     {
         context.Products.Remove(product);
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await context.SaveChangesOrConflictAsync(nameof(Product), cancellationToken).ConfigureAwait(false);
     }
 }

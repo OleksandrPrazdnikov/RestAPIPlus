@@ -48,17 +48,24 @@ public sealed class CartsController(ICartService carts) : ControllerBase
     /// <summary>Adds an item to a cart.</summary>
     /// <remarks>
     /// The cart is created when there is none for the key. When the cart already holds an item with the same id,
-    /// the quantities are summed and the name, image and price of the request replace the stored ones.
+    /// the quantities are summed, the name and price of the request replace the stored ones, and so does the image
+    /// unless the request has none.
+    /// <para>
+    /// When the service is configured with a Catalog Service address, the name, price and image are taken from the catalog
+    /// and the values in the request are ignored; a product the catalog does not know is rejected.
+    /// </para>
     /// </remarks>
     /// <param name="key">Unique key of the cart, at most 100 characters.</param>
     /// <param name="request">The item to add.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The resulting line of the cart.</returns>
     /// <response code="200">The item was added.</response>
-    /// <response code="400">The key or the item is invalid.</response>
+    /// <response code="400">The key or the item is invalid, or the catalog does not know the product.</response>
+    /// <response code="503">The catalog is configured but could not be reached.</response>
     [HttpPost("{key}/items")]
     [ProducesResponseType<CartItemResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<CartItemResponse>> AddItem(string key, AddCartItemRequest request, CancellationToken cancellationToken)
     {
         var line = await carts.AddItemAsync(

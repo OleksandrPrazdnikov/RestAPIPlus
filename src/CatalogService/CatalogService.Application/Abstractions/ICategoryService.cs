@@ -15,8 +15,18 @@ public interface ICategoryService
 
     Task<Category> AddAsync(CategoryRequest request, CancellationToken cancellationToken);
 
-    Task<Category> UpdateAsync(int id, CategoryRequest request, CancellationToken cancellationToken);
+    /// <param name="id">Category to change.</param>
+    /// <param name="request">The new data.</param>
+    /// <param name="expectedVersion">
+    /// The <see cref="Category.Version"/> the caller read, or <see langword="null"/> to change whatever is stored.
+    /// A different stored version fails with <see cref="Exceptions.PreconditionFailedException"/>.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    Task<Category> UpdateAsync(int id, CategoryRequest request, int? expectedVersion, CancellationToken cancellationToken);
 
     /// <summary>Deletes a category together with its products. A category with subcategories cannot be deleted.</summary>
-    Task DeleteAsync(int id, CancellationToken cancellationToken);
+    /// <param name="id">Category to delete.</param>
+    /// <param name="expectedVersion">The version the caller read, or <see langword="null"/> to delete whatever is stored.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    Task DeleteAsync(int id, int? expectedVersion, CancellationToken cancellationToken);
 }

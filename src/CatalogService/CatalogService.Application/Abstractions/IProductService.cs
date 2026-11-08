@@ -20,7 +20,17 @@ public interface IProductService
 
     Task<Product> AddAsync(ProductRequest request, CancellationToken cancellationToken);
 
-    Task<Product> UpdateAsync(int id, ProductRequest request, CancellationToken cancellationToken);
+    /// <param name="id">Product to change.</param>
+    /// <param name="request">The new data.</param>
+    /// <param name="expectedVersion">
+    /// The <see cref="Product.Version"/> the caller read, or <see langword="null"/> to change whatever is stored.
+    /// A different stored version fails with <see cref="Exceptions.PreconditionFailedException"/>.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    Task<Product> UpdateAsync(int id, ProductRequest request, int? expectedVersion, CancellationToken cancellationToken);
 
-    Task DeleteAsync(int id, CancellationToken cancellationToken);
+    /// <param name="id">Product to delete.</param>
+    /// <param name="expectedVersion">The version the caller read, or <see langword="null"/> to delete whatever is stored.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    Task DeleteAsync(int id, int? expectedVersion, CancellationToken cancellationToken);
 }

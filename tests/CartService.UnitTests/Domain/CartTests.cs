@@ -62,6 +62,29 @@ public class CartTests
     }
 
     [Fact]
+    public void AddItem_SameIdWithoutImage_KeepsTheStoredImage()
+    {
+        var image = new Uri("https://cdn.example.com/mug.png");
+        var cart = new Cart("alice", [new CartItem(1, "Mug", image, 9.50m, 1)]);
+
+        var line = cart.AddItem(new CartItem(1, "Mug", null, 9.50m, 1));
+
+        Assert.Equal(image, line.Image);
+        Assert.Equal(image, cart.Items[0].Image);
+    }
+
+    [Fact]
+    public void AddItem_SameIdWithImage_ReplacesTheStoredImage()
+    {
+        var cart = new Cart("alice", [new CartItem(1, "Mug", new Uri("https://cdn.example.com/old.png"), 9.50m, 1)]);
+        var replacement = new Uri("https://cdn.example.com/new.png");
+
+        var line = cart.AddItem(new CartItem(1, "Mug", replacement, 9.50m, 1));
+
+        Assert.Equal(replacement, line.Image);
+    }
+
+    [Fact]
     public void AddItem_QuantityOverflow_FailsAndKeepsTheLine()
     {
         var cart = new Cart("alice", [Item(1, quantity: int.MaxValue)]);
