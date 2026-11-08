@@ -39,9 +39,8 @@ public sealed class CatalogFlowTests : IClassFixture<CatalogDatabaseFixture>, ID
         var product = await InScopeAsync((_, p) => p.AddAsync(
             new ProductRequest("Phone", child.Id, Price: 499.99m, Amount: 10, Description: "<p>Smart</p>"), Ct));
 
-        // A category with a subcategory or with products cannot be removed.
+        // A category with a subcategory cannot be removed.
         await Assert.ThrowsAsync<ConflictException>(() => InScopeAsync(async (c, _) => { await c.DeleteAsync(root.Id, Ct); return 0; }));
-        await Assert.ThrowsAsync<ConflictException>(() => InScopeAsync(async (c, _) => { await c.DeleteAsync(child.Id, Ct); return 0; }));
 
         // The tree cannot be turned into a loop.
         await Assert.ThrowsAsync<ConflictException>(() =>
@@ -56,11 +55,11 @@ public sealed class CatalogFlowTests : IClassFixture<CatalogDatabaseFixture>, ID
         Assert.Equal("Phone X", updated.Name);
         Assert.Null(updated.Description);
 
-        // Everything can be removed bottom-up.
-        await InScopeAsync(async (_, p) => { await p.DeleteAsync(product.Id, Ct); return 0; });
+        // Deleting a category deletes its products; the parent can go once it has no subcategories.
         await InScopeAsync(async (c, _) => { await c.DeleteAsync(child.Id, Ct); return 0; });
         await InScopeAsync(async (c, _) => { await c.DeleteAsync(root.Id, Ct); return 0; });
 
+        Assert.Null(await InScopeAsync((c, _) => c.GetAsync(child.Id, Ct)));
         Assert.Null(await InScopeAsync((c, _) => c.GetAsync(root.Id, Ct)));
         Assert.Null(await InScopeAsync((_, p) => p.GetAsync(product.Id, Ct)));
     }

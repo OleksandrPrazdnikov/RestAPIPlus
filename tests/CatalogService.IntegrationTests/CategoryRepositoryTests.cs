@@ -55,6 +55,74 @@ public class CategoryRepositoryTests(CatalogDatabaseFixture database) : IClassFi
     }
 
     [Fact]
+    public async Task ListAsync_Paged_ReturnsTheRequestedPageWithTheTotalCount()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        await AddAsync($"{suffix}-b");
+        await AddAsync($"{suffix}-a");
+
+        await using var context = database.CreateContext();
+        var page = await new CategoryRepository(context).ListAsync(page: 1, pageSize: 1, Ct);
+
+        Assert.Single(page.Items);
+        Assert.True(page.TotalCount >= 2);
+    }
+
+    [Fact]
+    public async Task DeleteWithProductsAsync_RemovesTheCategoryAndItsProductsOnly()
+    {
+        var doomed = await AddAsync("Doomed");
+        var survivor = await AddAsync("Survivor");
+        int doomedProductId;
+        int survivorProductId;
+        await using (var context = database.CreateContext())
+        {
+            var products = new ProductRepository(context);
+            var inDoomed = new Product("Gone", null, null, doomed.Id, 1m, 1);
+            var inSurvivor = new Product("Kept", null, null, survivor.Id, 1m, 1);
+            await products.AddAsync(inDoomed, Ct);
+            await products.AddAsync(inSurvivor, Ct);
+            doomedProductId = inDoomed.Id;
+            survivorProductId = inSurvivor.Id;
+        }
+
+        await using (var context = database.CreateContext())
+        {
+            var repository = new CategoryRepository(context);
+            await repository.DeleteWithProductsAsync((await repository.GetAsync(doomed.Id, Ct))!, Ct);
+        }
+
+        await using var verify = database.CreateContext();
+        Assert.Null(await new CategoryRepository(verify).GetAsync(doomed.Id, Ct));
+        Assert.Null(await new ProductRepository(verify).GetAsync(doomedProductId, Ct));
+        Assert.NotNull(await new ProductRepository(verify).GetAsync(survivorProductId, Ct));
+    }
+
+    [Fact]
+    public async Task DeleteWithProductsAsync_WhenTheCategoryHasChildren_RollsBackTheProductDeletion()
+    {
+        var parent = await AddAsync("Parent");
+        await AddAsync("Child", parent.Id);
+        int productId;
+        await using (var context = database.CreateContext())
+        {
+            var product = new Product("Stays", null, null, parent.Id, 1m, 1);
+            await new ProductRepository(context).AddAsync(product, Ct);
+            productId = product.Id;
+        }
+
+        await using (var context = database.CreateContext())
+        {
+            var repository = new CategoryRepository(context);
+            var tracked = (await repository.GetAsync(parent.Id, Ct))!;
+            await Assert.ThrowsAsync<DbUpdateException>(() => repository.DeleteWithProductsAsync(tracked, Ct));
+        }
+
+        await using var verify = database.CreateContext();
+        Assert.NotNull(await new ProductRepository(verify).GetAsync(productId, Ct));
+    }
+
+    [Fact]
     public async Task UpdateAsync_PersistsChangesAndCanClearOptionalValues()
     {
         var parent = await AddAsync("Parent");

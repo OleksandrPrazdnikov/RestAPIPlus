@@ -6,7 +6,7 @@
    * Анализ проблем, целевая схема и план миграции: [docs/architecture.md](docs/architecture.md)
    * English documentation with diagrams: [docs/en/README.md](docs/en/README.md), всё одним файлом: [docs/en/architecture-homework.pdf](docs/en/architecture-homework.pdf)
    * Код: модульный монолит на .NET 10, который заменяет четыре копии Authentication/BLL/DAL одним API.
-2. **Catalog Service (task2).** Слои бизнес-логики (BLL) и доступа к данным (DAL) для каталога (категории и товары) по Clean Architecture, каждый слой в отдельной сборке, хранилище SQL Server. Подробности, правила, тестируемость и точки расширения: [src/CatalogService/README.md](src/CatalogService/README.md).
+2. **Catalog Service (task2).** Слои бизнес-логики (BLL) и доступа к данным (DAL) для каталога (категории и товары) по Clean Architecture, каждый слой в отдельной сборке, хранилище SQL Server, а поверх них REST API с версионированием и OpenAPI-документацией по каждой версии. Подробности, правила, API, тестируемость и точки расширения: [src/CatalogService/README.md](src/CatalogService/README.md).
 
 ## Структура
 
@@ -24,13 +24,14 @@ src/
     CatalogService.Domain/          сущности Category и Product, их инварианты, базовые исключения
     CatalogService.Application/     BLL: сервисы категорий и товаров, правила каталога, интерфейсы репозиториев (порты)
     CatalogService.Infrastructure/  DAL: EF Core + SQL Server, репозитории, миграция InitialCreate
+    CatalogService.Api/             REST API (ASP.NET Core, контроллеры, версии v1 и v2, OpenAPI, гипермедиа-ссылки)
 tests/
   Shop.Tests/            юнит-тесты агрегата Order и сквозные тесты API через WebApplicationFactory
-  CatalogService.UnitTests/         юнит-тесты домена и BLL (репозитории подменяются через NSubstitute)
-  CatalogService.IntegrationTests/  интеграционные тесты DAL и BLL+DAL на SQL Server LocalDB
+  CatalogService.UnitTests/         юнит-тесты домена, BLL и построения гипермедиа-ссылок (репозитории подменяются через NSubstitute)
+  CatalogService.IntegrationTests/  интеграционные тесты DAL, BLL+DAL и HTTP API (WebApplicationFactory) на SQL Server LocalDB
 ```
 
-Зависимости слоёв Catalog Service направлены внутрь: `Infrastructure` → `Application` → `Domain`. Модульный монолит `Shop.*` и Catalog Service независимы друг от друга: Catalog Service не подключён к `Shop.Api`, у него нет собственного хоста, подключается он через `AddCatalogApplication()` и `AddCatalogInfrastructure(connectionString)`.
+Зависимости слоёв Catalog Service направлены внутрь: `Infrastructure` → `Application` → `Domain`. `CatalogService.Api` это хост, он подключает `Application` и `Infrastructure` через `AddCatalogApplication()` и `AddCatalogInfrastructure(connectionString)`. Модульный монолит `Shop.*` и Catalog Service независимы друг от друга: Catalog Service не подключён к `Shop.Api`.
 
 ## Эндпоинты
 
@@ -41,6 +42,27 @@ tests/
 | Warehouse App | `warehouse` | `GET /api/warehouse/stock`, `POST /api/warehouse/stock/{productId}/receipts`, `GET /api/warehouse/shipments` |
 | Couriers App | `courier` | `GET /api/courier/shipments`, `POST /api/courier/shipments/{id}/pickup`, `.../deliver` |
 | 3rd Party Reporting | `reporting` | `GET /api/reports/sales?from=&to=` |
+
+## Catalog Service API
+
+| Метод и путь | Действие |
+|--------------|----------|
+| `GET /api/v1/categories` | список категорий (v2: постраничный, `page`, `pageSize`) |
+| `GET /api/v1/categories/{id}` | категория со ссылками (уровень 3) |
+| `POST /api/v1/categories` | добавить категорию, `201` и `Location` |
+| `PUT /api/v1/categories/{id}` | изменить категорию |
+| `DELETE /api/v1/categories/{id}` | удалить категорию вместе с товарами (`409`, если есть подкатегории) |
+| `GET /api/v1/products?categoryId=&page=&pageSize=` | список товаров с фильтром по категории и пагинацией, ссылки `first/prev/next/last` |
+| `GET /api/v1/products/{id}` | товар со ссылками (уровень 3) |
+| `POST /api/v1/products`, `PUT /api/v1/products/{id}`, `DELETE /api/v1/products/{id}` | добавить, изменить, удалить товар |
+| `GET /api/v1` | точка входа со ссылками на ресурсы |
+
+Документация OpenAPI у каждой версии своя: `/openapi/v1.json` и `/openapi/v2.json`, интерактивная страница `/scalar`. Примеры запросов: [src/CatalogService/CatalogService.Api/CatalogService.Api.http](src/CatalogService/CatalogService.Api/CatalogService.Api.http).
+
+```bash
+dotnet ef database update --project src/CatalogService/CatalogService.Infrastructure
+dotnet run --project src/CatalogService/CatalogService.Api --launch-profile http   # http://localhost:5090
+```
 
 ## Запуск
 
@@ -73,5 +95,5 @@ OpenAPI-описание в режиме разработки: `http://localhost
 ## Что намеренно упрощено
 
 * Хранилища модулей `Shop.*` в памяти. В реальной системе у каждого модуля свой `DbContext` и своя схема в SQL Server. Catalog Service, в отличие от них, работает с настоящей SQL Server базой.
-* У Catalog Service нет API или UI, задание требовало только BLL и DAL. Добавить точку входа можно отдельным хостом, слои при этом не меняются.
+* У Catalog Service нет UI и нет аутентификации: API открыт. Её добавляют в хосте `CatalogService.Api`, слои под ним не меняются.
 * Шина событий синхронная и внутрипроцессная. При выделении модуля в сервис она меняется на брокер с transactional outbox, обработчики уже идемпотентны.

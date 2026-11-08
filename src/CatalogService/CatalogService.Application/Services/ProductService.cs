@@ -10,8 +10,11 @@ public sealed class ProductService(IProductRepository products, ICategoryReposit
     public Task<Product?> GetAsync(int id, CancellationToken cancellationToken) =>
         products.GetAsync(id, cancellationToken);
 
-    public Task<IReadOnlyList<Product>> ListAsync(CancellationToken cancellationToken) =>
-        products.ListAsync(cancellationToken);
+    public Task<PagedResult<Product>> ListAsync(int? categoryId, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        Paging.Validate(page, pageSize);
+        return products.ListAsync(categoryId, page, pageSize, cancellationToken);
+    }
 
     public async Task<Product> AddAsync(ProductRequest request, CancellationToken cancellationToken)
     {

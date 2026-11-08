@@ -5,13 +5,19 @@ using CatalogService.Domain.Exceptions;
 
 namespace CatalogService.Application.Services;
 
-public sealed class CategoryService(ICategoryRepository categories, IProductRepository products) : ICategoryService
+public sealed class CategoryService(ICategoryRepository categories) : ICategoryService
 {
     public Task<Category?> GetAsync(int id, CancellationToken cancellationToken) =>
         categories.GetAsync(id, cancellationToken);
 
     public Task<IReadOnlyList<Category>> ListAsync(CancellationToken cancellationToken) =>
         categories.ListAsync(cancellationToken);
+
+    public Task<PagedResult<Category>> ListAsync(int page, int pageSize, CancellationToken cancellationToken)
+    {
+        Paging.Validate(page, pageSize);
+        return categories.ListAsync(page, pageSize, cancellationToken);
+    }
 
     public async Task<Category> AddAsync(CategoryRequest request, CancellationToken cancellationToken)
     {
@@ -55,12 +61,7 @@ public sealed class CategoryService(ICategoryRepository categories, IProductRepo
             throw new ConflictException($"Category {id} has subcategories and cannot be deleted.");
         }
 
-        if (await products.AnyInCategoryAsync(id, cancellationToken).ConfigureAwait(false))
-        {
-            throw new ConflictException($"Category {id} has products and cannot be deleted.");
-        }
-
-        await categories.DeleteAsync(category, cancellationToken).ConfigureAwait(false);
+        await categories.DeleteWithProductsAsync(category, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task EnsureValidParentAsync(int? categoryId, int parentId, CancellationToken cancellationToken)
