@@ -11,10 +11,12 @@ public interface ICategoryService
 
     Task<IReadOnlyList<Category>> ListAsync(CancellationToken cancellationToken);
 
+    Task<PagedResult<Category>> ListAsync(int page, int pageSize, CancellationToken cancellationToken);
+
     Task<Category> AddAsync(CategoryRequest request, CancellationToken cancellationToken);
 
     Task<Category> UpdateAsync(int id, CategoryRequest request, CancellationToken cancellationToken);
 
-    /// <summary>Deletes a category that has neither subcategories nor products.</summary>
+    /// <summary>Deletes a category together with its products. A category with subcategories cannot be deleted.</summary>
     Task DeleteAsync(int id, CancellationToken cancellationToken);
 }

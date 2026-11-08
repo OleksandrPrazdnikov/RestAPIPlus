@@ -15,7 +15,8 @@ public interface IProductService
     /// <summary>Returns the product, or <see langword="null"/> when it does not exist.</summary>
     Task<Product?> GetAsync(int id, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<Product>> ListAsync(CancellationToken cancellationToken);
+    /// <summary>Returns one page of products ordered by name, optionally limited to one category.</summary>
+    Task<PagedResult<Product>> ListAsync(int? categoryId, int page, int pageSize, CancellationToken cancellationToken);
 
     Task<Product> AddAsync(ProductRequest request, CancellationToken cancellationToken);
 

@@ -11,6 +11,7 @@
     <Project Path="src/Modules/Shop.Warehouse/Shop.Warehouse.csproj" />
   </Folder>
   <Folder Name="/src/CatalogService/">
+    <Project Path="src/CatalogService/CatalogService.Api/CatalogService.Api.csproj" />
     <Project Path="src/CatalogService/CatalogService.Application/CatalogService.Application.csproj" />
     <Project Path="src/CatalogService/CatalogService.Domain/CatalogService.Domain.csproj" />
     <Project Path="src/CatalogService/CatalogService.Infrastructure/CatalogService.Infrastructure.csproj" />

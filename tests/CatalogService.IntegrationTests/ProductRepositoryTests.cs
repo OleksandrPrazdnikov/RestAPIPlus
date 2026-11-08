@@ -50,17 +50,40 @@ public class ProductRepositoryTests(CatalogDatabaseFixture database) : IClassFix
     }
 
     [Fact]
-    public async Task ListAsync_ReturnsProductsOrderedByName()
+    public async Task ListAsync_ReturnsTheRequestedPageOrderedByNameWithTheTotalCount()
     {
         var category = await AddCategoryAsync();
-        var suffix = Guid.NewGuid().ToString("N")[..8];
-        var second = await AddProductAsync(category.Id, $"{suffix}-b");
-        var first = await AddProductAsync(category.Id, $"{suffix}-a");
+        var other = await AddCategoryAsync("Other");
+        await AddProductAsync(other.Id, "Elsewhere");
+        var third = await AddProductAsync(category.Id, "c");
+        var first = await AddProductAsync(category.Id, "a");
+        var second = await AddProductAsync(category.Id, "b");
 
         await using var context = database.CreateContext();
-        var listed = (await new ProductRepository(context).ListAsync(Ct)).Where(p => p.Name.StartsWith(suffix, StringComparison.Ordinal));
+        var repository = new ProductRepository(context);
 
-        Assert.Equal([first.Id, second.Id], listed.Select(p => p.Id));
+        var firstPage = await repository.ListAsync(category.Id, page: 1, pageSize: 2, Ct);
+        var secondPage = await repository.ListAsync(category.Id, page: 2, pageSize: 2, Ct);
+
+        Assert.Equal([first.Id, second.Id], firstPage.Items.Select(p => p.Id));
+        Assert.Equal([third.Id], secondPage.Items.Select(p => p.Id));
+        Assert.Equal(3, firstPage.TotalCount);
+        Assert.Equal(2, firstPage.TotalPages);
+    }
+
+    [Fact]
+    public async Task ListAsync_WithoutCategory_ReturnsProductsOfEveryCategory()
+    {
+        var one = await AddCategoryAsync();
+        var two = await AddCategoryAsync("Other");
+        var inOne = await AddProductAsync(one.Id);
+        var inTwo = await AddProductAsync(two.Id);
+
+        await using var context = database.CreateContext();
+        var all = await new ProductRepository(context).ListAsync(null, page: 1, pageSize: 100, Ct);
+
+        Assert.Contains(all.Items, p => p.Id == inOne.Id);
+        Assert.Contains(all.Items, p => p.Id == inTwo.Id);
     }
 
     [Fact]
@@ -101,19 +124,6 @@ public class ProductRepositoryTests(CatalogDatabaseFixture database) : IClassFix
 
         await using var verify = database.CreateContext();
         Assert.Null(await new ProductRepository(verify).GetAsync(added.Id, Ct));
-    }
-
-    [Fact]
-    public async Task AnyInCategoryAsync_ReflectsProducts()
-    {
-        var withProduct = await AddCategoryAsync();
-        var empty = await AddCategoryAsync();
-        await AddProductAsync(withProduct.Id);
-
-        await using var context = database.CreateContext();
-        var repository = new ProductRepository(context);
-        Assert.True(await repository.AnyInCategoryAsync(withProduct.Id, Ct));
-        Assert.False(await repository.AnyInCategoryAsync(empty.Id, Ct));
     }
 
     [Fact]

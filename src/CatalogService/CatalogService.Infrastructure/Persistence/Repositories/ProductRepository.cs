@@ -9,9 +9,20 @@ public sealed class ProductRepository(CatalogDbContext context) : IProductReposi
     public Task<Product?> GetAsync(int id, CancellationToken cancellationToken) =>
         context.Products.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
 
-    public async Task<IReadOnlyList<Product>> ListAsync(CancellationToken cancellationToken) =>
-        await context.Products.AsNoTracking().OrderBy(p => p.Name).ThenBy(p => p.Id)
+    public async Task<PagedResult<Product>> ListAsync(int? categoryId, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var query = context.Products.AsNoTracking();
+        if (categoryId is { } id)
+        {
+            query = query.Where(p => p.CategoryId == id);
+        }
+
+        var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
+        var items = await query.OrderBy(p => p.Name).ThenBy(p => p.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new PagedResult<Product>(items, page, pageSize, total);
+    }
 
     public async Task AddAsync(Product product, CancellationToken cancellationToken)
     {
@@ -30,7 +41,4 @@ public sealed class ProductRepository(CatalogDbContext context) : IProductReposi
         context.Products.Remove(product);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
-
-    public Task<bool> AnyInCategoryAsync(int categoryId, CancellationToken cancellationToken) =>
-        context.Products.AnyAsync(p => p.CategoryId == categoryId, cancellationToken);
 }

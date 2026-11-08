@@ -22,6 +22,30 @@ public class ProductServiceTests
     private static ProductRequest Request(int categoryId = 1, string name = "Mug", int amount = 5) =>
         new(name, categoryId, Price: 9.50m, Amount: amount, Description: "<p>Nice</p>");
 
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(1, 0)]
+    [InlineData(1, Paging.MaxPageSize + 1)]
+    public async Task ListAsync_WithInvalidPaging_FailsValidationBeforeTouchingTheRepository(int page, int pageSize)
+    {
+        await Assert.ThrowsAsync<ValidationFailedException>(() =>
+            _service.ListAsync(null, page, pageSize, CancellationToken.None));
+
+        await _products.DidNotReceiveWithAnyArgs().ListAsync(default, default, default, default);
+    }
+
+    [Fact]
+    public async Task ListAsync_PassesFilterAndPagingToTheRepository()
+    {
+        var page = new PagedResult<Product>([], Page: 3, PageSize: 5, TotalCount: 11);
+        _products.ListAsync(1, 3, 5, Arg.Any<CancellationToken>()).Returns(page);
+
+        var result = await _service.ListAsync(1, 3, 5, CancellationToken.None);
+
+        Assert.Same(page, result);
+        Assert.Equal(3, result.TotalPages);
+    }
+
     [Fact]
     public async Task AddAsync_ValidRequest_PersistsProduct()
     {

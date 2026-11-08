@@ -13,6 +13,15 @@ public sealed class CategoryRepository(CatalogDbContext context) : ICategoryRepo
         await context.Categories.AsNoTracking().OrderBy(c => c.Name).ThenBy(c => c.Id)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
+    public async Task<PagedResult<Category>> ListAsync(int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var total = await context.Categories.CountAsync(cancellationToken).ConfigureAwait(false);
+        var items = await context.Categories.AsNoTracking().OrderBy(c => c.Name).ThenBy(c => c.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new PagedResult<Category>(items, page, pageSize, total);
+    }
+
     public async Task AddAsync(Category category, CancellationToken cancellationToken)
     {
         context.Categories.Add(category);
@@ -29,6 +38,19 @@ public sealed class CategoryRepository(CatalogDbContext context) : ICategoryRepo
     {
         context.Categories.Remove(category);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task DeleteWithProductsAsync(Category category, CancellationToken cancellationToken)
+    {
+        var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await using (transaction.ConfigureAwait(false))
+        {
+            await context.Products.Where(p => p.CategoryId == category.Id)
+                .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+            context.Categories.Remove(category);
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     public Task<bool> HasChildrenAsync(int id, CancellationToken cancellationToken) =>

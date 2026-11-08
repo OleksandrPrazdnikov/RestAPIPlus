@@ -10,10 +10,9 @@ namespace CatalogService.UnitTests.Application;
 public class CategoryServiceTests
 {
     private readonly ICategoryRepository _categories = Substitute.For<ICategoryRepository>();
-    private readonly IProductRepository _products = Substitute.For<IProductRepository>();
     private readonly CategoryService _service;
 
-    public CategoryServiceTests() => _service = new CategoryService(_categories, _products);
+    public CategoryServiceTests() => _service = new CategoryService(_categories);
 
     private static Category WithId(int id, string name = "Category", int? parentId = null)
     {
@@ -120,28 +119,42 @@ public class CategoryServiceTests
 
         await Assert.ThrowsAsync<ConflictException>(() => _service.DeleteAsync(1, CancellationToken.None));
 
-        await _categories.DidNotReceiveWithAnyArgs().DeleteAsync(default!, default);
+        await _categories.DidNotReceiveWithAnyArgs().DeleteWithProductsAsync(default!, default);
     }
 
     [Fact]
-    public async Task DeleteAsync_CategoryWithProducts_ThrowsConflict()
-    {
-        _categories.GetAsync(1, Arg.Any<CancellationToken>()).Returns(WithId(1));
-        _products.AnyInCategoryAsync(1, Arg.Any<CancellationToken>()).Returns(true);
-
-        await Assert.ThrowsAsync<ConflictException>(() => _service.DeleteAsync(1, CancellationToken.None));
-
-        await _categories.DidNotReceiveWithAnyArgs().DeleteAsync(default!, default);
-    }
-
-    [Fact]
-    public async Task DeleteAsync_EmptyCategory_IsDeleted()
+    public async Task DeleteAsync_CategoryWithoutSubcategories_IsDeletedTogetherWithItsProducts()
     {
         var category = WithId(1);
         _categories.GetAsync(1, Arg.Any<CancellationToken>()).Returns(category);
 
         await _service.DeleteAsync(1, CancellationToken.None);
 
-        await _categories.Received(1).DeleteAsync(category, Arg.Any<CancellationToken>());
+        await _categories.Received(1).DeleteWithProductsAsync(category, Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(-1, 10)]
+    [InlineData(1, 0)]
+    [InlineData(1, Paging.MaxPageSize + 1)]
+    public async Task ListAsync_WithInvalidPaging_FailsValidationBeforeTouchingTheRepository(int page, int pageSize)
+    {
+        await Assert.ThrowsAsync<ValidationFailedException>(() =>
+            _service.ListAsync(page, pageSize, CancellationToken.None));
+
+        await _categories.DidNotReceiveWithAnyArgs().ListAsync(default, default, default);
+    }
+
+    [Fact]
+    public async Task ListAsync_WithValidPaging_ReturnsTheRepositoryPage()
+    {
+        var page = new PagedResult<Category>([WithId(1)], Page: 2, PageSize: 1, TotalCount: 3);
+        _categories.ListAsync(2, 1, Arg.Any<CancellationToken>()).Returns(page);
+
+        var result = await _service.ListAsync(2, 1, CancellationToken.None);
+
+        Assert.Same(page, result);
+        Assert.Equal(3, result.TotalPages);
     }
 }

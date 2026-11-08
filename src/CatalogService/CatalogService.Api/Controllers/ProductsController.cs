@@ -1,0 +1,91 @@
+using System.ComponentModel.DataAnnotations;
+using Asp.Versioning;
+using CatalogService.Api.Contracts;
+using CatalogService.Application.Abstractions;
+using CatalogService.Api.Hypermedia;
+using Microsoft.AspNetCore.Mvc;
+
+namespace CatalogService.Api.Controllers;
+
+[ApiVersion("1.0")]
+[ApiVersion("2.0")]
+[Route("api/v{version:apiVersion}/products")]
+public sealed class ProductsController(IProductService products) : CatalogControllerBase
+{
+    /// <summary>
+    /// Lists products ordered by name, one page at a time, optionally only those of one category.
+    /// The response carries links to the neighbouring pages (Richardson level 3).
+    /// </summary>
+    /// <param name="categoryId">Return only the products of this category.</param>
+    /// <param name="page">Page number, starting at 1.</param>
+    /// <param name="pageSize">Products per page.</param>
+    [HttpGet]
+    [ProducesResponseType<PagedResponse<ProductResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<PagedResponse<ProductResponse>>> List(
+        [FromQuery] int? categoryId,
+        [FromQuery, Range(1, int.MaxValue)] int page = 1,
+        [FromQuery, Range(1, Paging.MaxPageSize)] int pageSize = Paging.DefaultPageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await products.ListAsync(categoryId, page, pageSize, cancellationToken);
+        var links = Links;
+        return Ok(result.ToResponse(
+            product =>
+            {
+                var response = ProductResponse.From(product);
+                return response with { Links = [new Link("self", links.Product(response.Id))] };
+            },
+            links.ForProductPage(categoryId, result.Page, result.PageSize, result.TotalPages)));
+    }
+
+    /// <summary>Gets a product together with the links to what can be done with it (Richardson level 3).</summary>
+    [HttpGet("{id:int}")]
+    [ProducesResponseType<ProductResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ProductResponse>> Get(int id, CancellationToken cancellationToken)
+    {
+        var product = await products.GetAsync(id, cancellationToken);
+        if (product is null)
+        {
+            return Problem(statusCode: StatusCodes.Status404NotFound, title: "Resource not found", detail: $"Product {id} was not found.");
+        }
+
+        var response = ProductResponse.From(product);
+        return response with { Links = Links.ForProduct(response) };
+    }
+
+    /// <summary>Adds a product to an existing category.</summary>
+    [HttpPost]
+    [ProducesResponseType<ProductResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<ProductResponse>> Create(SaveProductRequest request, CancellationToken cancellationToken)
+    {
+        var product = await products.AddAsync(ToServiceRequest(request), cancellationToken);
+        return CreatedAtAction(nameof(Get), new { id = product.Id }, ProductResponse.From(product));
+    }
+
+    /// <summary>Replaces the data of a product.</summary>
+    [HttpPut("{id:int}")]
+    [ProducesResponseType<ProductResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ProductResponse>> Update(int id, SaveProductRequest request, CancellationToken cancellationToken)
+    {
+        var product = await products.UpdateAsync(id, ToServiceRequest(request), cancellationToken);
+        return Ok(ProductResponse.From(product));
+    }
+
+    /// <summary>Deletes a product.</summary>
+    [HttpDelete("{id:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
+    {
+        await products.DeleteAsync(id, cancellationToken);
+        return NoContent();
+    }
+
+    private static ProductRequest ToServiceRequest(SaveProductRequest request) =>
+        new(request.Name, request.CategoryId, request.Price, request.Amount, request.Description, request.Image);
+}

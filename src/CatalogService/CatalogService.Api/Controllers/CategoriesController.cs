@@ -1,0 +1,90 @@
+using System.ComponentModel.DataAnnotations;
+using Asp.Versioning;
+using CatalogService.Api.Contracts;
+using CatalogService.Application.Abstractions;
+using Microsoft.AspNetCore.Mvc;
+
+namespace CatalogService.Api.Controllers;
+
+[ApiVersion("1.0")]
+[ApiVersion("2.0")]
+[Route("api/v{version:apiVersion}/categories")]
+public sealed class CategoriesController(ICategoryService categories) : CatalogControllerBase
+{
+    /// <summary>Lists every category ordered by name.</summary>
+    [HttpGet]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType<IReadOnlyList<CategoryResponse>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<CategoryResponse>>> List(CancellationToken cancellationToken)
+    {
+        var result = await categories.ListAsync(cancellationToken);
+        return Ok(result.Select(CategoryResponse.From).ToList());
+    }
+
+    /// <summary>Lists categories ordered by name, one page at a time. The response carries links to the neighbouring pages.</summary>
+    /// <param name="page">Page number, starting at 1.</param>
+    /// <param name="pageSize">Categories per page.</param>
+    [HttpGet]
+    [MapToApiVersion("2.0")]
+    [ProducesResponseType<PagedResponse<CategoryResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<PagedResponse<CategoryResponse>>> ListPaged(
+        [FromQuery, Range(1, int.MaxValue)] int page = 1,
+        [FromQuery, Range(1, Paging.MaxPageSize)] int pageSize = Paging.DefaultPageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await categories.ListAsync(page, pageSize, cancellationToken);
+        return Ok(result.ToResponse(
+            CategoryResponse.From,
+            Links.ForCategoryPage(result.Page, result.PageSize, result.TotalPages)));
+    }
+
+    /// <summary>Gets a category together with the links to what can be done with it (Richardson level 3).</summary>
+    [HttpGet("{id:int}")]
+    [ProducesResponseType<CategoryResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CategoryResponse>> Get(int id, CancellationToken cancellationToken)
+    {
+        var category = await categories.GetAsync(id, cancellationToken);
+        if (category is null)
+        {
+            return Problem(statusCode: StatusCodes.Status404NotFound, title: "Resource not found", detail: $"Category {id} was not found.");
+        }
+
+        var response = CategoryResponse.From(category);
+        return response with { Links = Links.ForCategory(response) };
+    }
+
+    /// <summary>Adds a category.</summary>
+    [HttpPost]
+    [ProducesResponseType<CategoryResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<CategoryResponse>> Create(SaveCategoryRequest request, CancellationToken cancellationToken)
+    {
+        var category = await categories.AddAsync(new CategoryRequest(request.Name, request.Image, request.ParentId), cancellationToken);
+        return CreatedAtAction(nameof(Get), new { id = category.Id }, CategoryResponse.From(category));
+    }
+
+    /// <summary>Replaces the data of a category.</summary>
+    [HttpPut("{id:int}")]
+    [ProducesResponseType<CategoryResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<CategoryResponse>> Update(int id, SaveCategoryRequest request, CancellationToken cancellationToken)
+    {
+        var category = await categories.UpdateAsync(id, new CategoryRequest(request.Name, request.Image, request.ParentId), cancellationToken);
+        return Ok(CategoryResponse.From(category));
+    }
+
+    /// <summary>Deletes a category together with all its products. A category that has subcategories cannot be deleted.</summary>
+    [HttpDelete("{id:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
+    {
+        await categories.DeleteAsync(id, cancellationToken);
+        return NoContent();
+    }
+}
