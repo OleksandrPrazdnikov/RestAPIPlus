@@ -24,6 +24,7 @@ The proposal is one back end split into modules that own their data, a single id
 3. [Order flow](03-order-flow.md): one order from the customer to the courier, status rules and error handling.
 4. [Code walkthrough](04-code-walkthrough.md): projects, design decisions, endpoints, how to run, what the tests prove.
 5. [Migration plan and improvements](05-migration-and-improvements.md): seven migration steps and the next improvements to the code.
+6. [Message broker: Azure Service Bus](06-messaging.md): why Service Bus, how events go through it, local emulator, configuration and tests.
 
 ## Diagrams
 

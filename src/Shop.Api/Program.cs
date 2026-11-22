@@ -3,6 +3,8 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Shop.BuildingBlocks;
 using Shop.Catalog;
+using Shop.Contracts;
+using Shop.Messaging.AzureServiceBus;
 using Shop.Ordering;
 using Shop.Reporting;
 using Shop.Warehouse;
@@ -12,6 +14,10 @@ var builder = WebApplication.CreateBuilder(args);
 IModule[] modules = [new CatalogModule(), new OrderingModule(), new WarehouseModule(), new ReportingModule()];
 
 builder.Services.AddBuildingBlocks();
+
+// Integration events between modules: in-process by default, Azure Service Bus topic when
+// Messaging:Transport = AzureServiceBus (local emulator: docker-compose.yml, see docs/en/06-messaging.md).
+builder.Services.AddShopMessaging(builder.Configuration, typeof(OrderPlaced).Assembly);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // One identity provider (Keycloak / Entra ID / Duende) for every client instead of four

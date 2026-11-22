@@ -47,6 +47,8 @@ Ordering does not call Warehouse directly. It announces "an order was placed" an
 * Ordering does not need to know that Warehouse and Reporting exist. A new consumer, for example a notification service that sends an email, is added without touching Ordering.
 * Every handler is **idempotent**: if the same event arrives twice (normal for message brokers), nothing is reserved or counted twice.
 
+By default the events are dispatched in-process; with `Messaging:Transport = AzureServiceBus` they travel through an Azure Service Bus topic and steps 3 and 4 become asynchronous (the order is answered as `Placed` and becomes `Reserved` a moment later). See [6. Message broker](06-messaging.md).
+
 ---
 
 Previous: [2. Target architecture](02-target-architecture.md) · Next: [4. Code walkthrough](04-code-walkthrough.md)

@@ -1,0 +1,31 @@
+# Local Azure Service Bus for development: the official emulator plus the SQL Server it stores messages in.
+# No Azure subscription is needed. Usage (see docs/en/06-messaging.md):
+#   cp .env.example .env        # then set MSSQL_SA_PASSWORD
+#   docker compose up -d        # or: podman compose up -d
+# AMQP endpoint: localhost:5672, health check: http://localhost:5300/health
+name: restapiplus
+
+services:
+  servicebus-emulator:
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
+    container_name: servicebus-emulator
+    volumes:
+      # Topic and subscriptions the Shop API uses; the emulator creates them on start.
+      - ./deploy/servicebus-emulator/Config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
+    ports:
+      - "5672:5672"
+      - "5300:5300"
+    environment:
+      SQL_SERVER: servicebus-sql
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env (copy .env.example)}
+      ACCEPT_EULA: ${ACCEPT_EULA:-Y}
+      SQL_WAIT_INTERVAL: ${SQL_WAIT_INTERVAL:-15}
+    depends_on:
+      - servicebus-sql
+
+  servicebus-sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: servicebus-sql
+    environment:
+      ACCEPT_EULA: ${ACCEPT_EULA:-Y}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env (copy .env.example)}
