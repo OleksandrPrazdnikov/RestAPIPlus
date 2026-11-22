@@ -44,3 +44,12 @@ internal sealed class CartItemDocument
     public CartItem ToItem() =>
         new(ItemId, Name, Image is null ? null : new Uri(Image), Price, Quantity);
 }
+
+/// <summary>The newest catalog version of a product that the carts were updated to.</summary>
+internal sealed class ProductVersionDocument
+{
+    [BsonId]
+    public int ProductId { get; set; }
+
+    public int Version { get; set; }
+}

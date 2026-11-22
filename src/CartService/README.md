@@ -60,6 +60,10 @@ A new version is a new `[ApiVersion]` on the controller plus `[MapToApiVersion]`
 | A new use case | `ICartService` and its implementation; a new action in the controller |
 | Cross-cutting behaviour (logging, caching, auth) | Decorators over `ICartService` or `ICartRepository`, registered in DI, or ASP.NET Core middleware in `CartService.Api` |
 
+## Catalog changes
+
+The service listens to `ProductUpdated` events of the Catalog Service (subscription `cart-service` of the `catalog-events` topic, `Messaging:Transport` = `AzureServiceBus`). Every cart that holds the product gets its new name, price and image; the quantity stays. The last applied product version is stored with the carts in one LiteDB transaction, so a duplicate or late event changes nothing. A failing message is retried with back-off and dead-lettered after 5 deliveries. Details: [docs/en/08-catalog-cart-integration.md](../../docs/en/08-catalog-cart-integration.md).
+
 ## Testability
 
 ```bash

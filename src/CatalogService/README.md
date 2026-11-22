@@ -94,6 +94,10 @@ dotnet ef migrations add <Name> --output-dir Persistence/Migrations   # after ch
 
 A SQL Server database file works as well, put `AttachDbFilename=...` into the connection string.
 
+## Integration events
+
+Changing a product (name, description, image, category, price or amount) publishes `ProductUpdated` (project `CatalogService.Contracts`) for other services, today the Cart Service. `Product.Update` raises a `ProductChanged` domain event when a value really changes; `CatalogDbContext` turns it into a row of the `OutboxMessages` table in the same transaction as the product (migration `AddOutbox`), the row is published right after the commit and retried by a background relay while the broker is unreachable. `Messaging:Transport` = `AzureServiceBus` sends the events to the `catalog-events` topic; the default `InProcess` keeps the service runnable without a broker. Details: [docs/en/08-catalog-cart-integration.md](../../docs/en/08-catalog-cart-integration.md).
+
 ## Testability (NFR)
 
 ```bash

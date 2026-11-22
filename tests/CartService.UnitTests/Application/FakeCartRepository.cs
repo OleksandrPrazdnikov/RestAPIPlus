@@ -7,6 +7,7 @@ namespace CartService.UnitTests.Application;
 internal sealed class FakeCartRepository : ICartRepository
 {
     private readonly Dictionary<string, Cart> _carts = [];
+    private readonly Dictionary<int, int> _productVersions = [];
 
     public int Updates { get; private set; }
 
@@ -26,5 +27,28 @@ internal sealed class FakeCartRepository : ICartRepository
         _carts[key] = change(_carts.GetValueOrDefault(key));
         Updates++;
         return Task.CompletedTask;
+    }
+
+    public Task<int?> UpdateCartsWithItemAsync(int itemId, int productVersion, Func<Cart, bool> change, CancellationToken cancellationToken)
+    {
+        if (_productVersions.TryGetValue(itemId, out var applied) && applied >= productVersion)
+        {
+            return Task.FromResult<int?>(null);
+        }
+
+        // All or nothing, like the real repository: changes are made on copies and stored only if none fails.
+        var copies = _carts.Values
+            .Where(c => c.Items.Any(i => i.Id == itemId))
+            .Select(c => new Cart(c.Key, c.Items))
+            .ToList();
+        var changed = copies.Where(change).ToList();
+        foreach (var cart in changed)
+        {
+            _carts[cart.Key] = cart;
+        }
+
+        _productVersions[itemId] = productVersion;
+        Updates++;
+        return Task.FromResult<int?>(changed.Count);
     }
 }

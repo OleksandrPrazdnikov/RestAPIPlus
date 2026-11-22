@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
+    <!-- The Service Bus connection string lives in user-secrets, never in appsettings. -->
+    <UserSecretsId>cart-service-restapiplus</UserSecretsId>
     <RootNamespace>CartService.Api</RootNamespace>
     <!-- XML docs feed the OpenAPI documents; they are produced by the build, see below. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>

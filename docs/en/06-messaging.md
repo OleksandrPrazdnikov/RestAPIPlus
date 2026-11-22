@@ -48,7 +48,7 @@ The modules did not change: they still depend only on `IEventBus` and `IIntegrat
 | Case | Action |
 |------|--------|
 | All handlers succeeded | `Complete` |
-| A handler threw | `Abandon`: the message is delivered again; after `MaxDeliveryCount` (5) attempts the broker moves it to the dead-letter queue |
+| A handler threw | wait `RetryDelay` (doubling per delivery), then `Abandon`: the message is delivered again; after `MaxDeliveryCount` (5) attempts the broker moves it to the dead-letter queue |
 | Unknown event type or broken JSON | dead-lettered at once with reason `InvalidIntegrationEvent`, because a retry cannot help |
 | Host is stopping | nothing; the lock expires and the message is delivered again |
 
@@ -81,6 +81,7 @@ With the in-process bus `POST /api/orders` answers with the final status (`Reser
 | `TopicName`, `SubscriptionName` | entities to use |
 | `MaxConcurrentCalls` | parallel handlers; 1 keeps events in order for the in-memory stores |
 | `EnableConsumer` | `false` for a host that only publishes |
+| `RetryDelay`, `MaxRetryDelay` | back-off before a failed message is abandoned: 1 s doubling up to 20 s by default; keep it below the subscription's lock duration |
 
 Options are validated at start-up: a missing connection setting stops the app with a clear message.
 
@@ -139,7 +140,7 @@ Nothing in the code changes. Create a namespace (Standard tier or higher, topics
 ## Next steps
 
 * **Outbox for Warehouse and Reporting** once they get a database. Ordering already has one: [7. Transactional outbox](07-outbox.md).
-* **One subscription per module** with SQL filters on `Subject`, when modules become separate services.
+* **One subscription per module** with SQL filters on `Subject`, when modules become separate services. The Catalog and Cart services already have their own topic `catalog-events`: [8. Catalog → Cart integration](08-catalog-cart-integration.md).
 * **Dead-letter monitoring**: an alert on the DLQ message count and a tool to resubmit messages.
 * **Tracing**: the SDK already emits OpenTelemetry activities (`Azure.Messaging.ServiceBus`); add the exporter.
 

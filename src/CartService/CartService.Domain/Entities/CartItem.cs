@@ -28,4 +28,11 @@ public sealed class CartItem
     /// <summary>This item added on top of <paramref name="existing"/>: quantities are summed, a missing image is taken over.</summary>
     internal CartItem MergedWith(CartItem existing) =>
         new(Id, Name, Image ?? existing.Image, Price, Rules.Quantity((long)existing.Quantity + Quantity));
+
+    /// <summary>The same line with new catalog data: name, price and image are replaced, the quantity is kept.</summary>
+    internal CartItem WithProductData(string name, decimal price, Uri? image) =>
+        new(Id, name, image, price, Quantity);
+
+    internal bool HasSameProductData(CartItem other) =>
+        string.Equals(Name, other.Name, StringComparison.Ordinal) && Price == other.Price && Image == other.Image;
 }

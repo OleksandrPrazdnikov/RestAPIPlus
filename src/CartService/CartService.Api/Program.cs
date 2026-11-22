@@ -15,6 +15,10 @@ builder.Services.AddCartApplication().AddCartInfrastructure(
     connectionString,
     string.IsNullOrWhiteSpace(catalogBaseUrl) ? null : new Uri(catalogBaseUrl));
 
+// Listener of catalog changes: when a product's name, price or image changes in the Catalog Service, the carts follow.
+// Messaging:Transport = AzureServiceBus reads the "catalog-events" topic, see docs/en/08-catalog-cart-integration.md.
+builder.Services.AddCartIntegrationEvents(builder.Configuration);
+
 // AddServiceApi has already called AddApiExplorer, the analyzer just cannot see it across the project boundary.
 #pragma warning disable AV0031
 builder.Services

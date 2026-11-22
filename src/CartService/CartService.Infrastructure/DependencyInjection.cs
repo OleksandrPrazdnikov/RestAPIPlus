@@ -1,8 +1,13 @@
 using CartService.Application.Abstractions;
 using CartService.Infrastructure.Catalog;
+using CartService.Infrastructure.Messaging;
 using CartService.Infrastructure.Persistence;
+using CatalogService.Contracts;
 using LiteDB;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Shop.BuildingBlocks;
+using Shop.Messaging.AzureServiceBus;
 
 namespace CartService.Infrastructure;
 
@@ -38,6 +43,22 @@ public static class DependencyInjection
             });
         }
 
+        return services;
+    }
+
+    /// <summary>
+    /// Listens to catalog changes (<see cref="ProductUpdated"/>) and updates the carts that hold the product.
+    /// With <c>Messaging:Transport</c> = <c>AzureServiceBus</c> a hosted listener reads the subscription in
+    /// <c>Messaging:AzureServiceBus:SubscriptionName</c> of the catalog topic; with <c>InProcess</c> (default) nothing
+    /// is received, which keeps the service runnable without a broker.
+    /// </summary>
+    public static IServiceCollection AddCartIntegrationEvents(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.AddShopMessaging(configuration, typeof(ProductUpdated).Assembly);
+        services.AddScoped<IIntegrationEventConsumer<ProductUpdated>, ProductUpdatedConsumer>();
         return services;
     }
 }

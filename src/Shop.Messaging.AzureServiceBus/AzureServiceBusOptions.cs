@@ -34,4 +34,23 @@ public sealed class AzureServiceBusOptions
 
     /// <summary>When false the host only publishes and does not start the hosted consumer.</summary>
     public bool EnableConsumer { get; set; } = true;
+
+    /// <summary>
+    /// How long the consumer waits before it abandons a message whose handler failed, so a transient fault
+    /// (database locked, a dependency restarting) has time to clear before the redelivery. Doubles with every
+    /// delivery up to <see cref="MaxRetryDelay"/>. The message stays locked meanwhile, so keep
+    /// <see cref="MaxRetryDelay"/> well below the subscription's <c>LockDuration</c>. Zero abandons at once.
+    /// </summary>
+    [Range(typeof(TimeSpan), "00:00:00", "00:05:00")]
+    public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(1);
+
+    [Range(typeof(TimeSpan), "00:00:00", "00:05:00")]
+    public TimeSpan MaxRetryDelay { get; set; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>Back-off before abandoning delivery number <paramref name="deliveryCount"/> (1 for the first delivery).</summary>
+    public TimeSpan GetRetryDelay(int deliveryCount)
+    {
+        var factor = Math.Pow(2, Math.Clamp(deliveryCount - 1, 0, 20));
+        return TimeSpan.FromTicks((long)Math.Min(RetryDelay.Ticks * factor, MaxRetryDelay.Ticks));
+    }
 }

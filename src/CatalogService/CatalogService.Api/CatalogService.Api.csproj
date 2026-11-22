@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
+    <!-- The Service Bus connection string lives in user-secrets, never in appsettings. -->
+    <UserSecretsId>catalog-service-restapiplus</UserSecretsId>
     <RootNamespace>CatalogService.Api</RootNamespace>
     <!-- XML docs feed the OpenAPI documents; they are produced by the build, see below. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
