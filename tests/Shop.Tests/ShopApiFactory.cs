@@ -28,6 +28,7 @@ public class ShopApiFactory : WebApplicationFactory<Program>
     protected virtual IReadOnlyDictionary<string, string?> Settings { get; } = new Dictionary<string, string?>
     {
         ["Messaging:Transport"] = "InProcess",
+        ["Ordering:Database"] = ":memory:",
     };
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

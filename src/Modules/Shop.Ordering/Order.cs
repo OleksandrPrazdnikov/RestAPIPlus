@@ -21,9 +21,9 @@ internal sealed class Order
 {
     private readonly List<OrderItem> _items;
 
-    private Order(string customerId, string deliveryAddress, List<OrderItem> items, DateTimeOffset createdAt)
+    private Order(Guid id, string customerId, string deliveryAddress, List<OrderItem> items, DateTimeOffset createdAt)
     {
-        Id = Guid.NewGuid();
+        Id = id;
         CustomerId = customerId;
         DeliveryAddress = deliveryAddress;
         _items = items;
@@ -68,8 +68,19 @@ internal sealed class Order
             throw new DomainValidationException("Item quantity must be positive.");
         }
 
-        return new Order(customerId, deliveryAddress.Trim(), [.. items], now);
+        return new Order(Guid.NewGuid(), customerId, deliveryAddress.Trim(), [.. items], now);
     }
+
+    /// <summary>Rebuilds an order loaded from storage; no rules are checked, the data was valid when it was saved.</summary>
+    public static Order Restore(
+        Guid id,
+        string customerId,
+        string deliveryAddress,
+        IEnumerable<OrderItem> items,
+        OrderStatus status,
+        string? cancelReason,
+        DateTimeOffset createdAt) =>
+        new(id, customerId, deliveryAddress, [.. items], createdAt) { Status = status, CancelReason = cancelReason };
 
     public void MarkReserved() => Transition(OrderStatus.Placed, OrderStatus.Reserved);
 

@@ -1,5 +1,5 @@
-using System.Collections.Concurrent;
 using Shop.BuildingBlocks;
+using Shop.BuildingBlocks.Outbox;
 using Shop.Contracts;
 
 namespace Shop.Ordering;
@@ -10,20 +10,12 @@ internal sealed record PlaceOrderRequest(string? DeliveryAddress, IReadOnlyList<
 
 internal sealed record RejectOrderRequest(string? Reason);
 
-/// <summary>Ordering's own storage. In production: a separate database/schema owned only by this module.</summary>
-internal sealed class OrderStore
-{
-    private readonly ConcurrentDictionary<Guid, Order> _orders = new();
-
-    public void Add(Order order) => _orders[order.Id] = order;
-
-    public Order? Get(Guid id) => _orders.GetValueOrDefault(id);
-
-    public IReadOnlyList<Order> Find(Func<Order, bool> predicate) =>
-        [.. _orders.Values.Where(predicate).OrderByDescending(o => o.CreatedAt)];
-}
-
-internal sealed class OrderingService(OrderStore orders, IProductCatalog catalog, IEventBus bus, TimeProvider clock)
+/// <summary>
+/// Order use cases. Each one saves the order and its events in one transaction (see <see cref="OrderStore"/>)
+/// and then asks the outbox dispatcher to publish the events right away. If publishing fails or the process
+/// stops at that moment, the events stay in the outbox and the background relay publishes them later.
+/// </summary>
+internal sealed class OrderingService(OrderStore orders, IProductCatalog catalog, OutboxDispatcher outbox, TimeProvider clock)
 {
     public async Task<Order> PlaceAsync(string customerId, PlaceOrderRequest request, CancellationToken cancellationToken)
     {
@@ -47,71 +39,94 @@ internal sealed class OrderingService(OrderStore orders, IProductCatalog catalog
         }
 
         var order = Order.Place(customerId, request.DeliveryAddress, items, clock.GetUtcNow());
-        orders.Add(order);
-
         var lines = order.Items.Select(i => new OrderLine(i.ProductId, i.Quantity)).ToList();
-        await bus.PublishAsync(new OrderPlaced(order.Id, order.CustomerId, lines, order.Total), cancellationToken).ConfigureAwait(false);
-        return order;
+        orders.Add(order, new OrderPlaced(order.Id, order.CustomerId, lines, order.Total));
+
+        await outbox.TryDispatchAsync(orders.Outbox, cancellationToken).ConfigureAwait(false);
+
+        // With the in-process transport Warehouse has already answered, so the order may be Reserved or Cancelled now.
+        return orders.Get(order.Id) ?? order;
     }
 
-    public async Task<Order?> ConfirmAsync(Guid orderId, CancellationToken cancellationToken)
-    {
-        if (orders.Get(orderId) is not { } order)
+    public Task<Order?> ConfirmAsync(Guid orderId, CancellationToken cancellationToken) =>
+        ChangeAsync(orderId, order =>
         {
-            return null;
-        }
+            order.Confirm();
+            return [new OrderConfirmed(order.Id, order.CustomerId, order.DeliveryAddress, order.Total)];
+        }, cancellationToken);
 
-        order.Confirm();
-        await bus.PublishAsync(new OrderConfirmed(order.Id, order.CustomerId, order.DeliveryAddress, order.Total), cancellationToken).ConfigureAwait(false);
-        return order;
-    }
-
-    public async Task<Order?> RejectAsync(Guid orderId, string? reason, CancellationToken cancellationToken)
+    public Task<Order?> RejectAsync(Guid orderId, string? reason, CancellationToken cancellationToken)
     {
-        if (orders.Get(orderId) is not { } order)
-        {
-            return null;
-        }
-
         var cancelReason = string.IsNullOrWhiteSpace(reason) ? "Rejected by back office" : reason;
-        order.Cancel(cancelReason);
-        await bus.PublishAsync(new OrderCancelled(order.Id, cancelReason), cancellationToken).ConfigureAwait(false);
-        return order;
+        return ChangeAsync(orderId, order =>
+        {
+            order.Cancel(cancelReason);
+            return [new OrderCancelled(order.Id, cancelReason)];
+        }, cancellationToken);
+    }
+
+    private async Task<Order?> ChangeAsync(Guid orderId, Func<Order, IReadOnlyCollection<IIntegrationEvent>> change, CancellationToken cancellationToken)
+    {
+        if (orders.Update(orderId, change) is null)
+        {
+            return null;
+        }
+
+        await outbox.TryDispatchAsync(orders.Outbox, cancellationToken).ConfigureAwait(false);
+        return orders.Get(orderId);
     }
 }
 
 /// <summary>Reacts to Warehouse events. Handlers are idempotent: a redelivered event is ignored.</summary>
-internal sealed class OrderingEventHandlers(OrderStore orders, IEventBus bus) :
+internal sealed class OrderingEventHandlers(OrderStore orders, OutboxDispatcher outbox) :
     IIntegrationEventConsumer<StockReserved>,
     IIntegrationEventConsumer<StockReservationFailed>,
     IIntegrationEventConsumer<ShipmentDelivered>
 {
     public Task HandleAsync(StockReserved integrationEvent, CancellationToken cancellationToken)
     {
-        if (orders.Get(integrationEvent.OrderId) is { Status: OrderStatus.Placed } order)
+        orders.Update(integrationEvent.OrderId, order =>
         {
-            order.MarkReserved();
-        }
+            if (order.Status == OrderStatus.Placed)
+            {
+                order.MarkReserved();
+            }
 
+            return [];
+        });
         return Task.CompletedTask;
     }
 
     public async Task HandleAsync(StockReservationFailed integrationEvent, CancellationToken cancellationToken)
     {
-        if (orders.Get(integrationEvent.OrderId) is { Status: OrderStatus.Placed } order)
+        IIntegrationEvent[] Cancel(Order order)
         {
+            if (order.Status != OrderStatus.Placed)
+            {
+                return [];
+            }
+
             order.Cancel(integrationEvent.Reason);
-            await bus.PublishAsync(new OrderCancelled(order.Id, integrationEvent.Reason), cancellationToken).ConfigureAwait(false);
+            return [new OrderCancelled(order.Id, integrationEvent.Reason)];
+        }
+
+        if (orders.Update(integrationEvent.OrderId, Cancel) is not null)
+        {
+            await outbox.TryDispatchAsync(orders.Outbox, cancellationToken).ConfigureAwait(false);
         }
     }
 
     public Task HandleAsync(ShipmentDelivered integrationEvent, CancellationToken cancellationToken)
     {
-        if (orders.Get(integrationEvent.OrderId) is { Status: OrderStatus.Confirmed } order)
+        orders.Update(integrationEvent.OrderId, order =>
         {
-            order.MarkDelivered();
-        }
+            if (order.Status == OrderStatus.Confirmed)
+            {
+                order.MarkDelivered();
+            }
 
+            return [];
+        });
         return Task.CompletedTask;
     }
 }

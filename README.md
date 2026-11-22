@@ -8,7 +8,7 @@
    * Код: модульный монолит на .NET 10, который заменяет четыре копии Authentication/BLL/DAL одним API.
 2. **Catalog Service (task2).** Слои бизнес-логики (BLL) и доступа к данным (DAL) для каталога (категории и товары) по Clean Architecture, каждый слой в отдельной сборке, хранилище SQL Server, а поверх них REST API с версионированием и OpenAPI-документацией по каждой версии. Подробности, правила, API, тестируемость и точки расширения: [src/CatalogService/README.md](src/CatalogService/README.md).
 3. **Cart Service (task3, часть 2).** REST API корзины (получить корзину, добавить и удалить позицию) с версиями v1 и v2, хранилище LiteDB, документация OpenAPI генерируется при сборке из XML-комментариев. Подробности: [src/CartService/README.md](src/CartService/README.md).
-4. **Брокер сообщений (task4, неделя 1).** Интеграционные события заказа (`OrderPlaced`, `StockReserved`, `OrderConfirmed` и др.) могут идти через Azure Service Bus (topic `shop-events`, подписка на сервис) вместо in-process шины. Переключается настройкой `Messaging:Transport`, локально работает на официальном эмуляторе в Docker. Подробности, настройка и тесты: [docs/en/06-messaging.md](docs/en/06-messaging.md).
+4. **Брокер сообщений (task4, неделя 1).** Интеграционные события заказа (`OrderPlaced`, `StockReserved`, `OrderConfirmed` и др.) могут идти через Azure Service Bus (topic `shop-events`, подписка на сервис) вместо in-process шины. Переключается настройкой `Messaging:Transport`, локально работает на официальном эмуляторе в Docker. Подробности, настройка и тесты: [docs/en/06-messaging.md](docs/en/06-messaging.md). Заказ и его событие сохраняются в одной транзакции (transactional outbox), фоновый relay публикует их с повторами и после падения процесса: [docs/en/07-outbox.md](docs/en/07-outbox.md).
 
 ## Структура
 
@@ -121,9 +121,9 @@ dotnet run --project src/CartService/CartService.Api --launch-profile http   # h
 ## Что намеренно упрощено
 
 * Cart Service хранит корзины во встроенной LiteDB: один экземпляр сервиса владеет файлом, атомарность изменения корзины обеспечена блокировкой внутри процесса. Проверка цены по каталогу включается настройкой `Catalog:BaseUrl`, по умолчанию корзина доверяет данным клиента (подробности в README сервиса).
-* Хранилища модулей `Shop.*` в памяти. В реальной системе у каждого модуля свой `DbContext` и своя схема в SQL Server. Catalog Service, в отличие от них, работает с настоящей SQL Server базой.
+* Хранилища модулей `Shop.*` в памяти, кроме Ordering: заказы и их outbox лежат во встроенной LiteDB (`App_Data/ordering.db`). В реальной системе у каждого модуля свой `DbContext` и своя схема в SQL Server. Catalog Service, в отличие от них, работает с настоящей SQL Server базой.
 * У Catalog Service нет UI и нет аутентификации: API открыт. Её добавляют в хосте `CatalogService.Api`, слои под ним не меняются.
-* Шина событий синхронная и внутрипроцессная. При выделении модуля в сервис она меняется на брокер с transactional outbox, обработчики уже идемпотентны.
+* Шина событий по умолчанию синхронная и внутрипроцессная, Azure Service Bus включается настройкой. Ordering пишет события через transactional outbox ([docs/en/07-outbox.md](docs/en/07-outbox.md)), Warehouse и Reporting пока публикуют напрямую, обработчики идемпотентны.
 
 ### Shop API через Azure Service Bus (локальный эмулятор)
 

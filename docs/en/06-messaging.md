@@ -138,11 +138,11 @@ Nothing in the code changes. Create a namespace (Standard tier or higher, topics
 
 ## Next steps
 
-* **Transactional outbox.** Today an order is saved and then the event is sent; if the process crashes in between, the event is lost. An outbox table written in the same transaction as the order closes that gap once the modules use a real database.
+* **Outbox for Warehouse and Reporting** once they get a database. Ordering already has one: [7. Transactional outbox](07-outbox.md).
 * **One subscription per module** with SQL filters on `Subject`, when modules become separate services.
 * **Dead-letter monitoring**: an alert on the DLQ message count and a tool to resubmit messages.
 * **Tracing**: the SDK already emits OpenTelemetry activities (`Azure.Messaging.ServiceBus`); add the exporter.
 
 ---
 
-Previous: [5. Migration plan and improvements](05-migration-and-improvements.md) · Back to [contents](README.md)
+Previous: [5. Migration plan and improvements](05-migration-and-improvements.md) · Next: [7. Transactional outbox](07-outbox.md)

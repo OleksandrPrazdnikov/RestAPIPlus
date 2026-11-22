@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -28,6 +30,31 @@ public interface IEventBus
 {
     Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken = default)
         where TEvent : IIntegrationEvent;
+}
+
+public static class EventBusExtensions
+{
+    private static readonly MethodInfo PublishTypedMethod =
+        typeof(EventBusExtensions).GetMethod(nameof(PublishTypedAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    private static readonly ConcurrentDictionary<Type, Func<IEventBus, IIntegrationEvent, CancellationToken, Task>> Publishers = new();
+
+    /// <summary>
+    /// Publishes an event whose type is known only at run time (for example one read from the outbox),
+    /// as if <c>PublishAsync&lt;TEvent&gt;</c> had been called with its concrete type.
+    /// </summary>
+    public static Task PublishAsRuntimeTypeAsync(this IEventBus bus, IIntegrationEvent integrationEvent, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(bus);
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var publish = Publishers.GetOrAdd(integrationEvent.GetType(), static type =>
+            PublishTypedMethod.MakeGenericMethod(type).CreateDelegate<Func<IEventBus, IIntegrationEvent, CancellationToken, Task>>());
+        return publish(bus, integrationEvent, cancellationToken);
+    }
+
+    private static Task PublishTypedAsync<TEvent>(IEventBus bus, IIntegrationEvent integrationEvent, CancellationToken cancellationToken)
+        where TEvent : IIntegrationEvent =>
+        bus.PublishAsync((TEvent)integrationEvent, cancellationToken);
 }
 
 /// <summary>

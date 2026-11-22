@@ -30,6 +30,7 @@ public sealed class ServiceBusShopApiFactory : ShopApiFactory
         ["Messaging:Transport"] = "AzureServiceBus",
         ["Messaging:AzureServiceBus:ConnectionString"] = Environment.GetEnvironmentVariable(ServiceBusEmulatorFactAttribute.ConnectionStringVariable),
         ["Messaging:AzureServiceBus:SubscriptionName"] = "shop-tests",
+        ["Ordering:Database"] = ":memory:",
     };
 }
 

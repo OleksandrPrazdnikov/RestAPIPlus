@@ -1,8 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using Shop.BuildingBlocks;
 
-namespace Shop.Messaging.AzureServiceBus;
+
+namespace Shop.BuildingBlocks;
 
 /// <summary>
 /// Maps integration event CLR types to stable names carried in the message <c>Subject</c>, and back.
@@ -51,7 +51,7 @@ public sealed class IntegrationEventTypeRegistry
         ArgumentNullException.ThrowIfNull(eventType);
         return _byType.TryGetValue(eventType, out var name)
             ? name
-            : throw new InvalidOperationException($"Integration event {eventType} is not registered for Azure Service Bus.");
+            : throw new InvalidOperationException($"Integration event {eventType} is not registered.");
     }
 
     public bool TryGetType(string? name, [NotNullWhen(true)] out Type? eventType)

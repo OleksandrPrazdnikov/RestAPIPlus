@@ -23,7 +23,7 @@ A big-bang rewrite is risky: the shop must keep selling while the architecture c
 The skeleton shows the architecture; these are the next steps to make it production-ready, most important first.
 
 1. **Real persistence.** Replace the in-memory stores with EF Core, one `DbContext` and one SQL schema per module. Add optimistic concurrency (`rowversion`) on `Order` so two back-office users cannot confirm and reject the same order at the same time.
-2. **Reliable messaging.** Azure Service Bus is now available as the event transport ([6. Message broker](06-messaging.md)); the transactional outbox is still to do. The handlers are already idempotent, so at-least-once delivery is safe.
+2. **Reliable messaging.** Azure Service Bus is now available as the event transport ([6. Message broker](06-messaging.md)); Ordering publishes through a [transactional outbox](07-outbox.md); Warehouse and Reporting follow when they get a database. The handlers are already idempotent, so at-least-once delivery is safe.
 3. **Observability.** Add OpenTelemetry tracing and metrics, and pass a correlation id through events, so one order can be followed across all modules.
 4. **Request validation.** Move input checks into validators (FluentValidation or the built-in .NET 10 minimal API validation) so the API returns all field errors at once.
 5. **Identity provider integration.** Connect Keycloak or Entra ID and map their role claims (for example Keycloak's `realm_access.roles`) to ASP.NET Core roles with a claims transformation.

@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Shop.BuildingBlocks;
+using Shop.BuildingBlocks.Outbox;
 using Shop.Catalog;
 using Shop.Contracts;
 using Shop.Messaging.AzureServiceBus;
@@ -18,6 +19,10 @@ builder.Services.AddBuildingBlocks();
 // Integration events between modules: in-process by default, Azure Service Bus topic when
 // Messaging:Transport = AzureServiceBus (local emulator: docker-compose.yml, see docs/en/06-messaging.md).
 builder.Services.AddShopMessaging(builder.Configuration, typeof(OrderPlaced).Assembly);
+
+// Transactional outbox: modules store events in the same transaction as their data; the dispatcher
+// publishes them through the transport above, the background relay retries what was not published.
+builder.Services.AddOutbox(builder.Configuration, typeof(OrderPlaced).Assembly);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // One identity provider (Keycloak / Entra ID / Duende) for every client instead of four

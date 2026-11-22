@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Shop.BuildingBlocks;
+using Shop.BuildingBlocks.Outbox;
 using Shop.Contracts;
 
 namespace Shop.Ordering;
@@ -26,7 +27,9 @@ public sealed class OrderingModule : IModule
 {
     public void Register(IServiceCollection services)
     {
+        services.AddSingleton<OrderingDatabase>();
         services.AddSingleton<OrderStore>();
+        services.AddSingleton<IOutboxStore>(sp => sp.GetRequiredService<OrderStore>().Outbox);
         services.AddScoped<OrderingService>();
         services.AddScoped<OrderingEventHandlers>();
         services.AddScoped<IIntegrationEventConsumer<StockReserved>>(sp => sp.GetRequiredService<OrderingEventHandlers>());

@@ -60,7 +60,7 @@ public static class MessagingServiceCollectionExtensions
                 $"Set {AzureServiceBusOptions.SectionName}:ConnectionString (emulator, user-secrets) or {AzureServiceBusOptions.SectionName}:FullyQualifiedNamespace (Azure, managed identity).")
             .ValidateOnStart();
 
-        services.AddSingleton(IntegrationEventTypeRegistry.FromAssemblies(eventAssemblies));
+        services.TryAddSingleton(IntegrationEventTypeRegistry.FromAssemblies(eventAssemblies));
         services.AddSingleton<IntegrationEventSerializer>();
         services.AddSingleton<IntegrationEventDispatcher>();
 
