@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);CA1515;CA1707;CA2007</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The Cart Service runs as a whole (its Program); the catalog side is composed from its layers, because two
+         Program classes cannot live in one test assembly. Both talk only through the broker. -->
+    <ProjectReference Include="..\..\src\CartService\CartService.Api\CartService.Api.csproj" />
+    <ProjectReference Include="..\..\src\CatalogService\CatalogService.Application\CatalogService.Application.csproj" />
+    <ProjectReference Include="..\..\src\CatalogService\CatalogService.Infrastructure\CatalogService.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

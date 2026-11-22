@@ -6,5 +6,8 @@
     <PackageReference Include="LiteDB" />
     <PackageReference Include="Microsoft.Extensions.Http" />
     <ProjectReference Include="..\CartService.Application\CartService.Application.csproj" />
+    <!-- The published contract of the Catalog Service and the broker client; nothing else of the catalog. -->
+    <ProjectReference Include="..\..\CatalogService\CatalogService.Contracts\CatalogService.Contracts.csproj" />
+    <ProjectReference Include="..\..\Shop.Messaging.AzureServiceBus\Shop.Messaging.AzureServiceBus.csproj" />
   </ItemGroup>
 </Project>

@@ -26,6 +26,7 @@ The proposal is one back end split into modules that own their data, a single id
 5. [Migration plan and improvements](05-migration-and-improvements.md): seven migration steps and the next improvements to the code.
 6. [Message broker: Azure Service Bus](06-messaging.md): why Service Bus, how events go through it, local emulator, configuration and tests.
 7. [Transactional outbox](07-outbox.md): orders and their events in one transaction, publishing with retries, recovery after a crash.
+8. [Catalog → Cart integration](08-catalog-cart-integration.md): a product change in the Catalog Service updates the carts through Service Bus, with guaranteed delivery, retries, dead-lettering and idempotent handling.
 
 ## Diagrams
 

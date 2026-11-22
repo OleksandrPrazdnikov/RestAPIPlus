@@ -51,6 +51,28 @@ public sealed class Cart
         return merged;
     }
 
+    /// <summary>
+    /// Replaces name, price and image of the item with the given id with the values the catalog has now;
+    /// the quantity stays. Returns <see langword="false"/> when the cart has no such item or nothing differs.
+    /// </summary>
+    public bool UpdateItem(int itemId, string name, decimal price, Uri? image)
+    {
+        var index = _items.FindIndex(i => i.Id == itemId);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        var updated = _items[index].WithProductData(name, price, image);
+        if (updated.HasSameProductData(_items[index]))
+        {
+            return false;
+        }
+
+        _items[index] = updated;
+        return true;
+    }
+
     /// <summary>Removes the item with the given id; returns <see langword="false"/> when the cart has no such item.</summary>
     public bool RemoveItem(int itemId) => _items.RemoveAll(i => i.Id == itemId) > 0;
 }

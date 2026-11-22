@@ -1,8 +1,16 @@
 using CatalogService.Application.Abstractions;
+using CatalogService.Contracts;
+using CatalogService.Infrastructure.Messaging;
 using CatalogService.Infrastructure.Persistence;
+using CatalogService.Infrastructure.Persistence.Outbox;
 using CatalogService.Infrastructure.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Shop.BuildingBlocks;
+using Shop.BuildingBlocks.Outbox;
+using Shop.Messaging.AzureServiceBus;
 
 namespace CatalogService.Infrastructure;
 
@@ -14,9 +22,42 @@ public static class DependencyInjection
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
-        services.AddDbContext<CatalogDbContext>(options => options.UseSqlServer(connectionString));
+        services.AddDbContext<CatalogDbContext>((provider, options) =>
+        {
+            options.UseSqlServer(connectionString);
+
+            // Present only when integration events are on (AddCatalogIntegrationEvents).
+            if (provider.GetService<OutboxDispatchInterceptor>() is { } interceptor)
+            {
+                options.AddInterceptors(interceptor);
+            }
+        });
         services.AddScoped<ICategoryRepository, CategoryRepository>();
         services.AddScoped<IProductRepository, ProductRepository>();
+        return services;
+    }
+
+    /// <summary>
+    /// Publishes catalog changes (<see cref="ProductUpdated"/>) to other services through a transactional outbox:
+    /// the event is stored with the product, published right after the commit and retried by a background relay.
+    /// The transport comes from <c>Messaging:Transport</c>: <c>AzureServiceBus</c> sends to the topic in
+    /// <c>Messaging:AzureServiceBus:TopicName</c>; <c>InProcess</c> (default) keeps the events inside the process,
+    /// where nobody listens, so the service also runs without a broker.
+    /// </summary>
+    public static IServiceCollection AddCatalogIntegrationEvents(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var eventAssembly = typeof(ProductUpdated).Assembly;
+        services.TryAddSingleton(CatalogIntegrationEvents.Registry);
+        services.AddShopMessaging(configuration, eventAssembly);
+        services.AddInProcessEventBus();
+        services.AddOutbox(configuration, eventAssembly);
+
+        services.AddSingleton<CatalogOutboxStore>();
+        services.AddSingleton<IOutboxStore>(provider => provider.GetRequiredService<CatalogOutboxStore>());
+        services.AddSingleton<OutboxDispatchInterceptor>();
         return services;
     }
 }

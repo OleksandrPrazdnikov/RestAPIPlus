@@ -8,15 +8,33 @@ namespace CartService.Infrastructure.Persistence;
 /// LiteDB stores a cart as one document, so a cart is read and written as a whole.
 /// LiteDB is synchronous; the calls are quick local file operations, so they are not pushed to the thread pool.
 /// </summary>
-internal sealed class CartRepository(ILiteDatabase database) : ICartRepository
+internal sealed class CartRepository : ICartRepository
 {
     public const string CollectionName = "carts";
+
+    /// <summary>Last catalog version applied per product; makes catalog events idempotent.</summary>
+    public const string ProductVersionsCollectionName = "catalog_product_versions";
+
+    private const string ItemIdsIndex = "ItemIds";
 
     // LiteDB is an embedded database owned by this process, so a process-wide lock makes read-modify-write atomic.
     // A store shared between several instances would need its own compare-and-swap instead.
     private readonly object _gate = new();
 
-    private ILiteCollection<CartDocument> Collection => database.GetCollection<CartDocument>(CollectionName);
+    private readonly ILiteDatabase _database;
+
+    public CartRepository(ILiteDatabase database)
+    {
+        _database = database;
+
+        // Multikey index: finds every cart that holds a product without scanning all carts.
+        Collection.EnsureIndex(ItemIdsIndex, "$.Items[*].ItemId");
+    }
+
+    private ILiteCollection<CartDocument> Collection => _database.GetCollection<CartDocument>(CollectionName);
+
+    private ILiteCollection<ProductVersionDocument> ProductVersions =>
+        _database.GetCollection<ProductVersionDocument>(ProductVersionsCollectionName);
 
     public Task<Cart?> GetAsync(string key, CancellationToken cancellationToken)
     {
@@ -41,5 +59,51 @@ internal sealed class CartRepository(ILiteDatabase database) : ICartRepository
         }
 
         return Task.CompletedTask;
+    }
+
+    public Task<int?> UpdateCartsWithItemAsync(int itemId, int productVersion, Func<Cart, bool> change, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            // LiteDB transactions belong to the calling thread; the lock keeps the whole step on this thread.
+            if (!_database.BeginTrans())
+            {
+                throw new InvalidOperationException("A LiteDB transaction is already open on this thread.");
+            }
+
+            try
+            {
+                var applied = ProductVersions.FindById(itemId);
+                if (applied is not null && applied.Version >= productVersion)
+                {
+                    _database.Rollback();
+                    return Task.FromResult<int?>(null);
+                }
+
+                var changed = 0;
+                var holders = Collection.Find(BsonExpression.Create("$.Items[*].ItemId ANY = @0", new BsonValue(itemId))).ToList();
+                foreach (var document in holders)
+                {
+                    var cart = document.ToCart();
+                    if (change(cart))
+                    {
+                        Collection.Update(CartDocument.From(cart));
+                        changed++;
+                    }
+                }
+
+                ProductVersions.Upsert(new ProductVersionDocument { ProductId = itemId, Version = productVersion });
+                _database.Commit();
+                return Task.FromResult<int?>(changed);
+            }
+            catch
+            {
+                _database.Rollback();
+                throw;
+            }
+        }
     }
 }

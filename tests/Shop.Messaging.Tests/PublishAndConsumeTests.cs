@@ -77,6 +77,46 @@ public sealed class PublishAndConsumeTests
     }
 
     [Fact]
+    public async Task Consumer_waits_before_abandoning_so_a_transient_fault_can_clear()
+    {
+        _consumer.FailWith = new InvalidOperationException("database is locked");
+        var message = IntegrationEventSerializerTests.Receive(_serializer.Serialize(new OrderCancelled(Guid.NewGuid(), "x")));
+        var started = System.Diagnostics.Stopwatch.StartNew();
+
+        await CreateConsumer(TimeSpan.FromMilliseconds(200)).ProcessMessageAsync(new ProcessMessageEventArgs(message, _receiver, CancellationToken.None));
+
+        Assert.True(started.Elapsed >= TimeSpan.FromMilliseconds(180), started.Elapsed.ToString());
+        await _receiver.Received(1).AbandonMessageAsync(message, Arg.Any<IDictionary<string, object>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Consumer_stopping_during_the_back_off_leaves_the_message_locked_for_a_later_redelivery()
+    {
+        _consumer.FailWith = new InvalidOperationException("database is locked");
+        var message = IntegrationEventSerializerTests.Receive(_serializer.Serialize(new OrderCancelled(Guid.NewGuid(), "x")));
+        using var stopping = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+
+        await CreateConsumer(TimeSpan.FromMinutes(1)).ProcessMessageAsync(new ProcessMessageEventArgs(message, _receiver, stopping.Token));
+
+        await _receiver.DidNotReceiveWithAnyArgs().AbandonMessageAsync(default!, default, default);
+        await _receiver.DidNotReceiveWithAnyArgs().CompleteMessageAsync(default!, default);
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 2)]
+    [InlineData(3, 4)]
+    [InlineData(5, 16)]
+    [InlineData(6, 20)]
+    [InlineData(100, 20)]
+    public void Retry_delay_doubles_per_delivery_up_to_the_maximum(int deliveryCount, int expectedSeconds)
+    {
+        var options = new AzureServiceBusOptions { RetryDelay = TimeSpan.FromSeconds(1), MaxRetryDelay = TimeSpan.FromSeconds(20) };
+
+        Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), options.GetRetryDelay(deliveryCount));
+    }
+
+    [Fact]
     public async Task Consumer_dead_letters_a_message_it_can_never_handle()
     {
         var message = ServiceBusModelFactory.ServiceBusReceivedMessage(body: BinaryData.FromString("{}"), messageId: "m1", subject: "PaymentCaptured");
@@ -97,9 +137,9 @@ public sealed class PublishAndConsumeTests
         return services.BuildServiceProvider();
     }
 
-    private AzureServiceBusConsumer CreateConsumer() => new(
+    private AzureServiceBusConsumer CreateConsumer(TimeSpan? retryDelay = null) => new(
         Substitute.For<ServiceBusClient>(),
-        Options.Create(new AzureServiceBusOptions()),
+        Options.Create(new AzureServiceBusOptions { RetryDelay = retryDelay ?? TimeSpan.Zero }),
         _serializer,
         new IntegrationEventDispatcher(BuildServices().GetRequiredService<IServiceScopeFactory>()),
         NullLogger<AzureServiceBusConsumer>.Instance);

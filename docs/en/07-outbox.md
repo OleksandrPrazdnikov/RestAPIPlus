@@ -102,4 +102,4 @@ The order flow tests (`OrderFlowTests`, and `ServiceBusOrderFlowTests` against t
 
 ---
 
-Previous: [6. Message broker](06-messaging.md) · Back to [contents](README.md)
+Previous: [6. Message broker](06-messaging.md) · Next: [8. Catalog → Cart integration](08-catalog-cart-integration.md)

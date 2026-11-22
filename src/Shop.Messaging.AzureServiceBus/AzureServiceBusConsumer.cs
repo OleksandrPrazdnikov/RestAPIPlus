@@ -9,7 +9,8 @@ namespace Shop.Messaging.AzureServiceBus;
 /// Hosted consumer: reads this service's subscription and hands every event to the module handlers.
 /// <list type="bullet">
 /// <item>handled: the message is completed;</item>
-/// <item>a handler throws: the message is abandoned and redelivered; after <c>MaxDeliveryCount</c> attempts the broker dead-letters it;</item>
+/// <item>a handler throws: after a back-off (<see cref="AzureServiceBusOptions.RetryDelay"/>, doubling per delivery) the message
+/// is abandoned and redelivered; after <c>MaxDeliveryCount</c> attempts the broker dead-letters it;</item>
 /// <item>unknown event type or broken body: dead-lettered at once, because a retry cannot fix it.</item>
 /// </list>
 /// Handlers are idempotent, so at-least-once delivery is safe.
@@ -81,8 +82,33 @@ internal sealed partial class AzureServiceBusConsumer(
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            LogHandlerFailed(logger, ex, message.Subject, integrationEvent.EventId, message.DeliveryCount);
+            var delay = options.Value.GetRetryDelay(message.DeliveryCount);
+            LogHandlerFailed(logger, ex, message.Subject, integrationEvent.EventId, message.DeliveryCount, delay);
+            if (!await WaitBeforeRetryAsync(delay, args.CancellationToken).ConfigureAwait(false))
+            {
+                // The host is stopping: the lock expires and the message is delivered again later.
+                return;
+            }
+
             await args.AbandonMessageAsync(message, cancellationToken: args.CancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<bool> WaitBeforeRetryAsync(TimeSpan delay, CancellationToken cancellationToken)
+    {
+        if (delay <= TimeSpan.Zero)
+        {
+            return true;
+        }
+
+        try
+        {
+            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return false;
         }
     }
 
@@ -98,8 +124,8 @@ internal sealed partial class AzureServiceBusConsumer(
     [LoggerMessage(Level = LogLevel.Information, Message = "Handled {EventType} {EventId} by {ConsumerCount} consumer(s)")]
     private static partial void LogHandled(ILogger logger, string eventType, Guid eventId, int consumerCount);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Handling {EventType} {EventId} failed (delivery {DeliveryCount}); message abandoned for redelivery")]
-    private static partial void LogHandlerFailed(ILogger logger, Exception exception, string eventType, Guid eventId, int deliveryCount);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Handling {EventType} {EventId} failed (delivery {DeliveryCount}); abandoning it for redelivery in {RetryDelay}")]
+    private static partial void LogHandlerFailed(ILogger logger, Exception exception, string eventType, Guid eventId, int deliveryCount, TimeSpan retryDelay);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Message {MessageId} dead-lettered: {Reason}")]
     private static partial void LogDeadLettered(ILogger logger, string messageId, string reason);

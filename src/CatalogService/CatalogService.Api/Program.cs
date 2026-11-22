@@ -10,6 +10,10 @@ var connectionString = builder.Configuration.GetConnectionString("Catalog")
     ?? throw new InvalidOperationException("Connection string 'Catalog' is not configured.");
 builder.Services.AddCatalogApplication().AddCatalogInfrastructure(connectionString);
 
+// Product changes are published to other services (the Cart Service) through a transactional outbox.
+// Messaging:Transport = AzureServiceBus sends them to the "catalog-events" topic, see docs/en/08-catalog-cart-integration.md.
+builder.Services.AddCatalogIntegrationEvents(builder.Configuration);
+
 // AddServiceApi has already called AddApiExplorer, the analyzer just cannot see it across the project boundary.
 #pragma warning disable AV0031
 builder.Services

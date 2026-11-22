@@ -17,6 +17,7 @@
   <Folder Name="/src/CatalogService/">
     <Project Path="src/CatalogService/CatalogService.Api/CatalogService.Api.csproj" />
     <Project Path="src/CatalogService/CatalogService.Application/CatalogService.Application.csproj" />
+    <Project Path="src/CatalogService/CatalogService.Contracts/CatalogService.Contracts.csproj" />
     <Project Path="src/CatalogService/CatalogService.Domain/CatalogService.Domain.csproj" />
     <Project Path="src/CatalogService/CatalogService.Infrastructure/CatalogService.Infrastructure.csproj" />
   </Folder>
@@ -28,6 +29,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/CartService.IntegrationTests/CartService.IntegrationTests.csproj" />
+    <Project Path="tests/CatalogCart.EndToEndTests/CatalogCart.EndToEndTests.csproj" />
     <Project Path="tests/CartService.UnitTests/CartService.UnitTests.csproj" />
     <Project Path="tests/CatalogService.IntegrationTests/CatalogService.IntegrationTests.csproj" />
     <Project Path="tests/CatalogService.UnitTests/CatalogService.UnitTests.csproj" />

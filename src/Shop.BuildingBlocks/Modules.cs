@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Shop.BuildingBlocks;
 
@@ -32,9 +33,19 @@ public static class BuildingBlocksExtensions
     public static IServiceCollection AddBuildingBlocks(this IServiceCollection services)
     {
         services.AddSingleton(TimeProvider.System);
-        services.AddScoped<IEventBus, InProcessEventBus>();
+        services.AddInProcessEventBus();
         services.AddProblemDetails();
         services.AddExceptionHandler<DomainExceptionHandler>();
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the in-process bus as <see cref="IEventBus"/> unless a transport is already registered.
+    /// A service that only publishes and has no broker configured uses it as a harmless default.
+    /// </summary>
+    public static IServiceCollection AddInProcessEventBus(this IServiceCollection services)
+    {
+        services.TryAddScoped<IEventBus, InProcessEventBus>();
         return services;
     }
 

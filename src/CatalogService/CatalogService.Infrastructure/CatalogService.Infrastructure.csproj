@@ -11,5 +11,10 @@
     <!-- Raises the vulnerable System.Security.Cryptography.Pkcs 9.0.x that Microsoft.Data.SqlClient brings in transitively. -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <ProjectReference Include="..\CatalogService.Application\CatalogService.Application.csproj" />
+    <ProjectReference Include="..\CatalogService.Contracts\CatalogService.Contracts.csproj" />
+    <ProjectReference Include="..\..\Shop.Messaging.AzureServiceBus\Shop.Messaging.AzureServiceBus.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="CatalogService.IntegrationTests" />
   </ItemGroup>
 </Project>

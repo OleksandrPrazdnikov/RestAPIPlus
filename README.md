@@ -1,6 +1,6 @@
 # RestAPIPlus
 
-Репозиторий содержит четыре задания:
+Репозиторий содержит пять заданий:
 
 1. **Архитектура (task1).** Решение домашнего задания (`arch-hometask.jpg`): анализ текущей системы (Warehouse WinForms, BackOffice, Online Shop, Mobile App Service, общая SQL-база, сторонняя отчётность) и каркас целевого бэкенда.
    * Анализ проблем, целевая схема и план миграции: [docs/architecture.md](docs/architecture.md)
@@ -9,6 +9,7 @@
 2. **Catalog Service (task2).** Слои бизнес-логики (BLL) и доступа к данным (DAL) для каталога (категории и товары) по Clean Architecture, каждый слой в отдельной сборке, хранилище SQL Server, а поверх них REST API с версионированием и OpenAPI-документацией по каждой версии. Подробности, правила, API, тестируемость и точки расширения: [src/CatalogService/README.md](src/CatalogService/README.md).
 3. **Cart Service (task3, часть 2).** REST API корзины (получить корзину, добавить и удалить позицию) с версиями v1 и v2, хранилище LiteDB, документация OpenAPI генерируется при сборке из XML-комментариев. Подробности: [src/CartService/README.md](src/CartService/README.md).
 4. **Брокер сообщений (task4, неделя 1).** Интеграционные события заказа (`OrderPlaced`, `StockReserved`, `OrderConfirmed` и др.) могут идти через Azure Service Bus (topic `shop-events`, подписка на сервис) вместо in-process шины. Переключается настройкой `Messaging:Transport`, локально работает на официальном эмуляторе в Docker. Подробности, настройка и тесты: [docs/en/06-messaging.md](docs/en/06-messaging.md). Заказ и его событие сохраняются в одной транзакции (transactional outbox), фоновый relay публикует их с повторами и после падения процесса: [docs/en/07-outbox.md](docs/en/07-outbox.md).
+5. **Интеграция Catalog и Cart через брокер (task4, неделя 2).** Когда в Catalog Service меняется товар (имя, цена, картинка и т.д.), он публикует событие `ProductUpdated` в topic `catalog-events` Azure Service Bus, а Cart Service слушает подписку `cart-service` и обновляет этот товар во всех корзинах. Доставка гарантирована: событие сохраняется вместе с товаром в одной транзакции SQL Server (outbox) и публикуется с повторами, слушатель повторяет обработку с паузой и после 5 попыток отправляет сообщение в dead-letter queue, обработка идемпотентна по версии товара. Подробности, настройка и тесты: [docs/en/08-catalog-cart-integration.md](docs/en/08-catalog-cart-integration.md).
 
 ## Структура
 
@@ -27,9 +28,10 @@ src/
   CatalogService/        task2, Catalog Service по Clean Architecture, по одной сборке на слой:
     CatalogService.Domain/          сущности Category и Product, их инварианты, базовые исключения
     CatalogService.Application/     BLL: сервисы категорий и товаров, правила каталога, интерфейсы репозиториев (порты)
-    CatalogService.Infrastructure/  DAL: EF Core + SQL Server, репозитории, миграция InitialCreate
+    CatalogService.Contracts/       интеграционное событие ProductUpdated, единственное, что Cart Service знает о каталоге
+    CatalogService.Infrastructure/  DAL: EF Core + SQL Server, репозитории, миграции, outbox и публикация событий
     CatalogService.Api/             REST API (ASP.NET Core, контроллеры, версии v1 и v2, OpenAPI, гипермедиа-ссылки)
-  CartService/           task3, Cart Service, те же слои: Domain, Application, Infrastructure (LiteDB), Api
+  CartService/           task3, Cart Service, те же слои: Domain, Application, Infrastructure (LiteDB, слушатель ProductUpdated), Api
 tests/
   Shop.Tests/            юнит-тесты агрегата Order и сквозные тесты API через WebApplicationFactory (в т.ч. через Service Bus, если он доступен)
   Shop.Messaging.Tests/  юнит-тесты транспорта Azure Service Bus (без брокера)
@@ -37,6 +39,7 @@ tests/
   CatalogService.IntegrationTests/  интеграционные тесты DAL, BLL+DAL и HTTP API (WebApplicationFactory) на SQL Server LocalDB
   CartService.UnitTests/            юнит-тесты домена корзины и её use case-ов
   CartService.IntegrationTests/     интеграционные тесты репозитория LiteDB и HTTP API корзины, v1 и v2
+  CatalogCart.EndToEndTests/        сквозные тесты Catalog -> Service Bus -> Cart (только с SHOP_SERVICEBUS_CONNECTION_STRING)
 ```
 
 Зависимости слоёв Catalog Service направлены внутрь: `Infrastructure` → `Application` → `Domain`. `CatalogService.Api` это хост, он подключает `Application` и `Infrastructure` через `AddCatalogApplication()` и `AddCatalogInfrastructure(connectionString)`. Модульный монолит `Shop.*` и Catalog Service независимы друг от друга: Catalog Service не подключён к `Shop.Api`.
@@ -87,6 +90,7 @@ dotnet test tests/CatalogService.UnitTests
 dotnet test tests/CartService.UnitTests
 dotnet test tests/CartService.IntegrationTests       # LiteDB, внешние сервисы не нужны
 dotnet test tests/CatalogService.IntegrationTests   # нужен SQL Server LocalDB, либо CATALOG_TEST_SERVER с другим сервером
+dotnet test tests/CatalogCart.EndToEndTests         # LocalDB и Service Bus (эмулятор), иначе пропускаются
 ```
 
 Интеграционные тесты Catalog Service сами создают временную базу `CatalogService_Tests_<guid>` через миграции и удаляют её после прогона. Схему рабочей базы создаёт `dotnet ef database update`, выполненный в `src/CatalogService/CatalogService.Infrastructure` (строка подключения по умолчанию указывает на LocalDB, переопределяется переменной `CATALOG_CONNECTION_STRING`).
@@ -123,7 +127,7 @@ dotnet run --project src/CartService/CartService.Api --launch-profile http   # h
 * Cart Service хранит корзины во встроенной LiteDB: один экземпляр сервиса владеет файлом, атомарность изменения корзины обеспечена блокировкой внутри процесса. Проверка цены по каталогу включается настройкой `Catalog:BaseUrl`, по умолчанию корзина доверяет данным клиента (подробности в README сервиса).
 * Хранилища модулей `Shop.*` в памяти, кроме Ordering: заказы и их outbox лежат во встроенной LiteDB (`App_Data/ordering.db`). В реальной системе у каждого модуля свой `DbContext` и своя схема в SQL Server. Catalog Service, в отличие от них, работает с настоящей SQL Server базой.
 * У Catalog Service нет UI и нет аутентификации: API открыт. Её добавляют в хосте `CatalogService.Api`, слои под ним не меняются.
-* Шина событий по умолчанию синхронная и внутрипроцессная, Azure Service Bus включается настройкой. Ordering пишет события через transactional outbox ([docs/en/07-outbox.md](docs/en/07-outbox.md)), Warehouse и Reporting пока публикуют напрямую, обработчики идемпотентны.
+* Шина событий по умолчанию синхронная и внутрипроцессная, Azure Service Bus включается настройкой (то же для Catalog и Cart Service: без брокера изменения товаров до корзин не доходят). Ordering пишет события через transactional outbox ([docs/en/07-outbox.md](docs/en/07-outbox.md)), Warehouse и Reporting пока публикуют напрямую, обработчики идемпотентны.
 
 ### Shop API через Azure Service Bus (локальный эмулятор)
 

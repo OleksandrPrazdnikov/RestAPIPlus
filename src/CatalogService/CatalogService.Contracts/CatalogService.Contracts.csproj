@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>CatalogService.Contracts</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Only for IntegrationEvent; the contract has no other dependencies so any service can reference it. -->
+    <ProjectReference Include="..\..\Shop.BuildingBlocks\Shop.BuildingBlocks.csproj" />
+  </ItemGroup>
+</Project>
