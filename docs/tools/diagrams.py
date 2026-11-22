@@ -360,6 +360,30 @@ def migration_roadmap():
     s.save("migration-roadmap.svg")
 
 
+def outbox():
+    s = Svg(1000, 340, "Transactional outbox in the Ordering module")
+    s.title_text("Transactional outbox (Ordering module)", "The order and its event are committed together; publishing happens afterwards and is retried")
+    s.box(25, 150, 160, 60, "module", "OrderingService", ["Add / Update order"])
+    s.zone(215, 75, 270, 205, "One LiteDB transaction (ordering.db)")
+    s.cylinder(230, 110, 115, 85, "orders", ["order state"])
+    s.cylinder(360, 110, 115, 85, "outbox", ["OrderPlaced …", "status Pending"])
+    s.text(350, 255, "commit both or neither", 12, color="#4b5563", italic=True)
+    s.arrow([(185, 180), (230, 160)], GREEN, label="1. save", at=(200, 205))
+    s.box(530, 115, 160, 60, "infra", "OutboxDispatcher", ["right after commit"])
+    s.box(530, 215, 160, 60, "infra", "OutboxRelayService", ["on start, every 1 s"])
+    s.arrow([(475, 145), (530, 145)], PURPLE, label="2. read pending", at=(502, 132))
+    s.arrow([(610, 215), (610, 175)], GRAY, label="retries", at=(645, 198))
+    s.box(735, 115, 130, 60, "infra", "IEventBus", ["in-process / ASB"])
+    s.arrow([(690, 145), (735, 145)], PURPLE, label="3. publish", at=(712, 132))
+    s.box(895, 90, 90, 45, "module", "Warehouse", size=13)
+    s.box(895, 160, 90, 45, "module", "Reporting", size=13)
+    s.arrow([(865, 135), (895, 115)], PURPLE)
+    s.arrow([(865, 155), (895, 180)], PURPLE)
+    s.text(20, 310, "4. Published: message marked Processed. Failed: stays Pending, next attempt after 1 s, 2 s, 4 s … (max 5 min); Poisoned after 10 attempts.", 12, anchor="start", color="#374151")
+    s.text(20, 328, "Later messages wait behind a failed one, so events of an order never overtake each other. A crash after commit is recovered by the relay on start.", 12, anchor="start", color="#374151")
+    s.save("outbox.svg")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     current_architecture()
@@ -369,4 +393,5 @@ if __name__ == "__main__":
     solution_structure()
     module_communication()
     migration_roadmap()
+    outbox()
     print("Diagrams written to", os.path.normpath(OUT))

@@ -11,5 +11,6 @@
     <ProjectReference Include="..\Modules\Shop.Ordering\Shop.Ordering.csproj" />
     <ProjectReference Include="..\Modules\Shop.Warehouse\Shop.Warehouse.csproj" />
     <ProjectReference Include="..\Modules\Shop.Reporting\Shop.Reporting.csproj" />
+    <ProjectReference Include="..\Shop.Messaging.AzureServiceBus\Shop.Messaging.AzureServiceBus.csproj" />
   </ItemGroup>
 </Project>

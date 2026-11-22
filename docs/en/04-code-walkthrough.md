@@ -119,8 +119,8 @@ Ready-made requests are in `src/Shop.Api/Shop.Api.http`, and the OpenAPI descrip
 
 ## What is deliberately simplified
 
-* Module storage is in memory. In a real system each module gets its own EF Core `DbContext` and its own SQL schema or database.
-* The event bus is synchronous and in-process. It is replaced by a message broker with a transactional outbox when a module becomes a separate service. The handlers are already idempotent for that.
+* Warehouse, Catalog and Reporting keep their data in memory; Ordering uses an embedded LiteDB file (needed for the [transactional outbox](07-outbox.md)). In a real system each module gets its own EF Core `DbContext` and its own SQL schema or database.
+* The event bus is synchronous and in-process by default. Setting `Messaging:Transport` to `AzureServiceBus` sends the same events through an Azure Service Bus topic ([6. Message broker](06-messaging.md)). Ordering writes its events through a [transactional outbox](07-outbox.md). The handlers are already idempotent for at-least-once delivery.
 
 ---
 

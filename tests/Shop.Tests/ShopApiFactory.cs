@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace Shop.Tests;
 
 /// <summary>Hosts the API in memory and replaces JWT validation with a header-based test scheme.</summary>
-public sealed class ShopApiFactory : WebApplicationFactory<Program>
+public class ShopApiFactory : WebApplicationFactory<Program>
 {
     public HttpClient CreateClientFor(string userId, params string[] roles)
     {
@@ -21,10 +21,30 @@ public sealed class ShopApiFactory : WebApplicationFactory<Program>
         return client;
     }
 
-    protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+    /// <summary>
+    /// Settings that override appsettings and user-secrets. By default the in-process bus is used,
+    /// so the tests never depend on a running broker.
+    /// </summary>
+    protected virtual IReadOnlyDictionary<string, string?> Settings { get; } = new Dictionary<string, string?>
+    {
+        ["Messaging:Transport"] = "InProcess",
+        ["Ordering:Database"] = ":memory:",
+    };
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        // UseSetting, not ConfigureAppConfiguration: Program.cs reads the transport before Build(),
+        // and with minimal hosting only UseSetting values are visible that early.
+        foreach (var (key, value) in Settings)
+        {
+            builder.UseSetting(key, value);
+        }
+
         builder.ConfigureTestServices(services =>
             services.AddAuthentication(TestAuthHandler.SchemeName)
                 .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, null));
+    }
 }
 
 internal sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
