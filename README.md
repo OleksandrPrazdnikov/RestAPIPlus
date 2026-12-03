@@ -11,6 +11,7 @@
 4. **Брокер сообщений (task4, неделя 1).** Интеграционные события заказа (`OrderPlaced`, `StockReserved`, `OrderConfirmed` и др.) могут идти через Azure Service Bus (topic `shop-events`, подписка на сервис) вместо in-process шины. Переключается настройкой `Messaging:Transport`, локально работает на официальном эмуляторе в Docker. Подробности, настройка и тесты: [docs/en/06-messaging.md](docs/en/06-messaging.md). Заказ и его событие сохраняются в одной транзакции (transactional outbox), фоновый relay публикует их с повторами и после падения процесса: [docs/en/07-outbox.md](docs/en/07-outbox.md).
 5. **Интеграция Catalog и Cart через брокер (task4, неделя 2).** Когда в Catalog Service меняется товар (имя, цена, картинка и т.д.), он публикует событие `ProductUpdated` в topic `catalog-events` Azure Service Bus, а Cart Service слушает подписку `cart-service` и обновляет этот товар во всех корзинах. Доставка гарантирована: событие сохраняется вместе с товаром в одной транзакции SQL Server (outbox) и публикуется с повторами, слушатель повторяет обработку с паузой и после 5 попыток отправляет сообщение в dead-letter queue, обработка идемпотентна по версии товара. Подробности, настройка и тесты: [docs/en/08-catalog-cart-integration.md](docs/en/08-catalog-cart-integration.md).
 6. **Identity Management System (task5, часть 1).** Keycloak в контейнере, realm `restapiplus` импортируется из [deploy/keycloak/restapiplus-realm.json](deploy/keycloak/restapiplus-realm.json): роли `Manager` (права `Read`, `Create`, `Update`, `Delete`) и `StoreCustomer` (право `Read`), клиенты `shop-client` и `catalog-api`, тестовые пользователи `manager` и `customer`. Выдача токена, проверка (подпись по JWKS и introspection), refresh с ротацией и отзыв. Подробности: [docs/en/09-identity.md](docs/en/09-identity.md).
+7. **Авторизация в Catalog и Cart (task5, часть 2).** Оба сервиса принимают один и тот же токен Keycloak (общий issuer, `aud` = `catalog-api`, `cart-api`). Catalog: чтение для любой роли, создание, изменение и удаление только для `Manager` (иначе 403). Cart: все эндпоинты для `Manager` и `StoreCustomer`, middleware логирует claims токена (сам токен не пишется), запрос к каталогу идёт с токеном пользователя. Подробности: [docs/en/10-authorization.md](docs/en/10-authorization.md).
 
 ## Структура
 
@@ -142,6 +143,8 @@ docker compose up -d keycloak        # http://localhost:8180, консоль а�
 |------|-------|-----------------------|
 | `Manager` | `Read`, `Create`, `Update`, `Delete` | `manager` / `Manager123!` |
 | `StoreCustomer` | `Read` | `customer` / `Customer123!` |
+
+Проверка ролей на запущенных Catalog (5090) и Cart (5100, с `Catalog__BaseUrl=http://localhost:5090/`): `./deploy/keycloak/demo-authorization.ps1`. Без токена API отвечают 401, открыты только `/openapi/*` и `/scalar`.
 
 Запросы для получения, проверки, обновления и отзыва токена: [deploy/keycloak/keycloak.http](deploy/keycloak/keycloak.http). Запуск через `podman run` без compose и подробное описание: [docs/en/09-identity.md](docs/en/09-identity.md). Пароли и секреты в realm-файле только для локальной разработки.
 

@@ -48,6 +48,7 @@ The standard Keycloak claims `realm_access.roles` and `resource_access.catalog-a
 |--------|------|---------|
 | `shop-client` | public (no secret) | The front ends (Online Shop, BackOffice) sign users in through it. Authorization code flow with PKCE (S256) for real front ends; the password grant is enabled for local testing only. Its mappers add the `aud: catalog-api`, `roles` and `permissions` claims. |
 | `catalog-api` | confidential (secret `catalog-api-dev-secret`) | The resource server. Owns the permissions; signs in to the introspection endpoint with its secret. No user flows. |
+| `cart-api` | confidential (secret `cart-api-dev-secret`) | The second resource server, added in part 2: the Cart Service accepts the same tokens, so `shop-client` adds `cart-api` to `aud` as well. |
 
 ## Tokens
 
@@ -116,8 +117,8 @@ Step 2c changes the token's `permissions` to all four and keeps the original sig
 
 ## Next
 
-Part 2 connects the Catalog Service to this realm: `JwtBearer` with `Authority = http://localhost:8180/realms/restapiplus` and `Audience = catalog-api`, and authorization policies on the `permissions` claim (`Read` for the GET endpoints, `Create`, `Update`, `Delete` for the others).
+[10. Authorization in the Catalog and Cart services](10-authorization.md) connects both services to this realm: `JwtBearer` with the realm as authority, one token for both services (`aud` = `catalog-api`, `cart-api`), the Manager role for changes in the catalog, both roles in the cart, and a middleware that logs the token's claims.
 
 ---
 
-Previous: [8. Catalog → Cart integration](08-catalog-cart-integration.md) · Back to [contents](README.md)
+Previous: [8. Catalog → Cart integration](08-catalog-cart-integration.md) · Next: [10. Authorization](10-authorization.md) · Back to [contents](README.md)

@@ -14,6 +14,10 @@ builder.Services.AddCatalogApplication().AddCatalogInfrastructure(connectionStri
 // Messaging:Transport = AzureServiceBus sends them to the "catalog-events" topic, see docs/en/08-catalog-cart-integration.md.
 builder.Services.AddCatalogIntegrationEvents(builder.Configuration);
 
+// Access tokens of the Keycloak realm restapiplus: the same issuer for every service, "catalog-api" must be in aud.
+// See docs/en/10-authorization.md.
+builder.Services.AddServiceAuthentication(builder.Configuration);
+
 // AddServiceApi has already called AddApiExplorer, the analyzer just cannot see it across the project boundary.
 #pragma warning disable AV0031
 builder.Services

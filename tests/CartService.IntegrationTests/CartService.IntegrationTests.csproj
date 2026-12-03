@@ -16,4 +16,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\TestJwt.cs" Link="Shared\TestJwt.cs" />
+  </ItemGroup>
 </Project>

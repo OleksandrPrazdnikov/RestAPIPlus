@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using RestAPIPlus.Tests;
 using Shop.BuildingBlocks;
 
 namespace CatalogService.IntegrationTests.Messaging;
@@ -18,11 +19,18 @@ public sealed class CatalogPublishingApiFactory(string connectionString, Recordi
         builder.UseSetting("ConnectionStrings:Catalog", connectionString);
         builder.UseSetting("Messaging:Outbox:PollingInterval", "00:00:00.100");
         builder.UseSetting("Messaging:Outbox:RetryDelay", "00:00:00");
+        builder.UseTestJwt();
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IEventBus>();
             services.AddSingleton<IEventBus>(bus);
         });
+    }
+
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+        client.WithRoles(TestJwt.Manager);
     }
 }
 

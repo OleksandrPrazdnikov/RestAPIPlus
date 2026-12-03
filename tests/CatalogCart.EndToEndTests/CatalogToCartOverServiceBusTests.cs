@@ -12,6 +12,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using RestAPIPlus.Tests;
 using Shop.BuildingBlocks;
 
 namespace CatalogCart.EndToEndTests;
@@ -53,6 +54,13 @@ public sealed class CartOverServiceBusFactory : WebApplicationFactory<Program>
 
         // Short back-off so the five deliveries before the dead-letter queue fit into a test.
         builder.UseSetting("Messaging:AzureServiceBus:RetryDelay", "00:00:00.200");
+        builder.UseTestJwt();
+    }
+
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+        client.WithRoles(TestJwt.StoreCustomer);
     }
 
     public override async ValueTask DisposeAsync()

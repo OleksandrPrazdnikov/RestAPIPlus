@@ -58,6 +58,20 @@
       "protocol": "openid-connect"
     },
     {
+      "clientId": "cart-api",
+      "name": "Cart Service API (resource server)",
+      "description": "The second API that accepts the same tokens: the shop-client tokens carry cart-api in aud. Its secret is for the introspection endpoint.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "cart-api-dev-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "protocol": "openid-connect"
+    },
+    {
       "clientId": "shop-client",
       "name": "Online Shop / BackOffice client",
       "description": "Public client the users sign in through. Password grant is enabled for local testing only; real front ends use the authorization code flow with PKCE.",
@@ -86,6 +100,18 @@
           "consentRequired": false,
           "config": {
             "included.client.audience": "catalog-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "cart-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "cart-api",
             "access.token.claim": "true",
             "id.token.claim": "false",
             "introspection.token.claim": "true"
