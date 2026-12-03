@@ -3,6 +3,7 @@
 #   cp .env.example .env        # then set MSSQL_SA_PASSWORD
 #   docker compose up -d        # or: podman compose up -d
 # AMQP endpoint: localhost:5672, health check: http://localhost:5300/health
+# Keycloak (identity provider, task5): docker compose up -d keycloak -> http://localhost:8180, see docs/en/09-identity.md
 name: restapiplus
 
 services:
@@ -29,3 +30,18 @@ services:
     environment:
       ACCEPT_EULA: ${ACCEPT_EULA:-Y}
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env (copy .env.example)}
+
+  # Identity provider for local development: realm "restapiplus" with the Manager and StoreCustomer roles,
+  # their permissions, the clients and two test users is imported from deploy/keycloak on start.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    container_name: restapiplus-keycloak
+    command: ["start-dev", "--import-realm"]
+    ports:
+      - "8180:8080"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./deploy/keycloak/restapiplus-realm.json:/opt/keycloak/data/import/restapiplus-realm.json:ro

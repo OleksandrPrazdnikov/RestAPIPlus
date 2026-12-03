@@ -145,4 +145,4 @@ The catalog tests need SQL Server LocalDB (or `CATALOG_TEST_SERVER`), as before.
 
 ---
 
-Previous: [7. Transactional outbox](07-outbox.md) · Back to [contents](README.md)
+Previous: [7. Transactional outbox](07-outbox.md) · Next: [9. Identity management](09-identity.md)

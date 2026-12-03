@@ -1,0 +1,150 @@
+{
+  "realm": "restapiplus",
+  "displayName": "RestAPIPlus",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "roles": {
+    "realm": [
+      {
+        "name": "Manager",
+        "description": "BackOffice manager: full access to the catalog (Read, Create, Update, Delete).",
+        "composite": true,
+        "composites": {
+          "client": {
+            "catalog-api": ["Read", "Create", "Update", "Delete"]
+          }
+        }
+      },
+      {
+        "name": "StoreCustomer",
+        "description": "Store customer: can only read the catalog (Read).",
+        "composite": true,
+        "composites": {
+          "client": {
+            "catalog-api": ["Read"]
+          }
+        }
+      }
+    ],
+    "client": {
+      "catalog-api": [
+        { "name": "Read", "description": "Read categories and products." },
+        { "name": "Create", "description": "Create categories and products." },
+        { "name": "Update", "description": "Update categories and products." },
+        { "name": "Delete", "description": "Delete categories and products." }
+      ]
+    }
+  },
+  "clients": [
+    {
+      "clientId": "catalog-api",
+      "name": "Catalog Service API (resource server)",
+      "description": "The API that accepts the tokens. Owns the permissions (client roles) and authenticates to the introspection endpoint with its secret.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "catalog-api-dev-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "protocol": "openid-connect"
+    },
+    {
+      "clientId": "shop-client",
+      "name": "Online Shop / BackOffice client",
+      "description": "Public client the users sign in through. Password grant is enabled for local testing only; real front ends use the authorization code flow with PKCE.",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:5090/*",
+        "http://localhost:5100/*",
+        "https://oauth.pstmn.io/v1/callback"
+      ],
+      "webOrigins": ["+"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "name": "catalog-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "catalog-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "permissions",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-client-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "usermodel.clientRoleMapping.clientId": "catalog-api",
+            "claim.name": "permissions",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "manager",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Maria",
+      "lastName": "Manager",
+      "email": "manager@restapiplus.local",
+      "credentials": [{ "type": "password", "value": "Manager123!", "temporary": false }],
+      "realmRoles": ["Manager"]
+    },
+    {
+      "username": "customer",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Chris",
+      "lastName": "Customer",
+      "email": "customer@restapiplus.local",
+      "credentials": [{ "type": "password", "value": "Customer123!", "temporary": false }],
+      "realmRoles": ["StoreCustomer"]
+    }
+  ]
+}

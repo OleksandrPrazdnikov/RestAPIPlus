@@ -1,0 +1,53 @@
+# Identity flows against the local Keycloak (docker compose up -d keycloak). See docs/en/09-identity.md.
+# Works in Visual Studio, Rider and the VS Code REST Client. Users and secrets are local test values from restapiplus-realm.json.
+
+@oidc = http://localhost:8180/realms/restapiplus/protocol/openid-connect
+
+### Discovery document: issuer, endpoints, supported grants
+GET http://localhost:8180/realms/restapiplus/.well-known/openid-configuration
+
+### 1. Issue a token: Manager (permissions Read, Create, Update, Delete)
+# @name login
+POST {{oidc}}/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password&client_id=shop-client&username=manager&password=Manager123!&scope=openid
+
+### 1b. Issue a token: Store customer (permission Read)
+# @name customerLogin
+POST {{oidc}}/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password&client_id=shop-client&username=customer&password=Customer123!&scope=openid
+
+### 1c. Wrong password: 401 invalid_grant
+POST {{oidc}}/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password&client_id=shop-client&username=customer&password=wrong
+
+### 2a. Public keys an API uses to check the token signature itself
+GET {{oidc}}/certs
+
+### 2b. Validate the token at Keycloak (introspection, called by the resource server)
+POST {{oidc}}/token/introspect
+Content-Type: application/x-www-form-urlencoded
+
+token={{login.response.body.$.access_token}}&client_id=catalog-api&client_secret=catalog-api-dev-secret
+
+### 2c. Claims of the signed-in user (a valid access token is required)
+GET {{oidc}}/userinfo
+Authorization: Bearer {{login.response.body.$.access_token}}
+
+### 3. Refresh: new access and refresh tokens; the old refresh token can't be used again
+# @name refresh
+POST {{oidc}}/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=refresh_token&client_id=shop-client&refresh_token={{login.response.body.$.refresh_token}}
+
+### 4. Revoke the refresh token (log out): the session and its access tokens become inactive
+POST {{oidc}}/revoke
+Content-Type: application/x-www-form-urlencoded
+
+client_id=shop-client&token_type_hint=refresh_token&token={{refresh.response.body.$.refresh_token}}
