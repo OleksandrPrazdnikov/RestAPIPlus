@@ -1,6 +1,6 @@
 # RestAPIPlus
 
-Репозиторий содержит пять заданий:
+Репозиторий содержит шесть заданий:
 
 1. **Архитектура (task1).** Решение домашнего задания (`arch-hometask.jpg`): анализ текущей системы (Warehouse WinForms, BackOffice, Online Shop, Mobile App Service, общая SQL-база, сторонняя отчётность) и каркас целевого бэкенда.
    * Анализ проблем, целевая схема и план миграции: [docs/architecture.md](docs/architecture.md)
@@ -10,6 +10,7 @@
 3. **Cart Service (task3, часть 2).** REST API корзины (получить корзину, добавить и удалить позицию) с версиями v1 и v2, хранилище LiteDB, документация OpenAPI генерируется при сборке из XML-комментариев. Подробности: [src/CartService/README.md](src/CartService/README.md).
 4. **Брокер сообщений (task4, неделя 1).** Интеграционные события заказа (`OrderPlaced`, `StockReserved`, `OrderConfirmed` и др.) могут идти через Azure Service Bus (topic `shop-events`, подписка на сервис) вместо in-process шины. Переключается настройкой `Messaging:Transport`, локально работает на официальном эмуляторе в Docker. Подробности, настройка и тесты: [docs/en/06-messaging.md](docs/en/06-messaging.md). Заказ и его событие сохраняются в одной транзакции (transactional outbox), фоновый relay публикует их с повторами и после падения процесса: [docs/en/07-outbox.md](docs/en/07-outbox.md).
 5. **Интеграция Catalog и Cart через брокер (task4, неделя 2).** Когда в Catalog Service меняется товар (имя, цена, картинка и т.д.), он публикует событие `ProductUpdated` в topic `catalog-events` Azure Service Bus, а Cart Service слушает подписку `cart-service` и обновляет этот товар во всех корзинах. Доставка гарантирована: событие сохраняется вместе с товаром в одной транзакции SQL Server (outbox) и публикуется с повторами, слушатель повторяет обработку с паузой и после 5 попыток отправляет сообщение в dead-letter queue, обработка идемпотентна по версии товара. Подробности, настройка и тесты: [docs/en/08-catalog-cart-integration.md](docs/en/08-catalog-cart-integration.md).
+6. **Identity Management System (task5, часть 1).** Keycloak в контейнере, realm `restapiplus` импортируется из [deploy/keycloak/restapiplus-realm.json](deploy/keycloak/restapiplus-realm.json): роли `Manager` (права `Read`, `Create`, `Update`, `Delete`) и `StoreCustomer` (право `Read`), клиенты `shop-client` и `catalog-api`, тестовые пользователи `manager` и `customer`. Выдача токена, проверка (подпись по JWKS и introspection), refresh с ротацией и отзыв. Подробности: [docs/en/09-identity.md](docs/en/09-identity.md).
 
 ## Структура
 
@@ -128,6 +129,21 @@ dotnet run --project src/CartService/CartService.Api --launch-profile http   # h
 * Хранилища модулей `Shop.*` в памяти, кроме Ordering: заказы и их outbox лежат во встроенной LiteDB (`App_Data/ordering.db`). В реальной системе у каждого модуля свой `DbContext` и своя схема в SQL Server. Catalog Service, в отличие от них, работает с настоящей SQL Server базой.
 * У Catalog Service нет UI и нет аутентификации: API открыт. Её добавляют в хосте `CatalogService.Api`, слои под ним не меняются.
 * Шина событий по умолчанию синхронная и внутрипроцессная, Azure Service Bus включается настройкой (то же для Catalog и Cart Service: без брокера изменения товаров до корзин не доходят). Ordering пишет события через transactional outbox ([docs/en/07-outbox.md](docs/en/07-outbox.md)), Warehouse и Reporting пока публикуют напрямую, обработчики идемпотентны.
+
+### Identity Management System (Keycloak)
+
+```powershell
+docker compose up -d keycloak        # http://localhost:8180, консоль администратора /admin (admin / admin)
+./deploy/keycloak/demo.ps1           # токен менеджера: выдача, проверка, refresh, отзыв
+./deploy/keycloak/demo.ps1 -User customer -Password 'Customer123!'
+```
+
+| Роль | Права | Тестовый пользователь |
+|------|-------|-----------------------|
+| `Manager` | `Read`, `Create`, `Update`, `Delete` | `manager` / `Manager123!` |
+| `StoreCustomer` | `Read` | `customer` / `Customer123!` |
+
+Запросы для получения, проверки, обновления и отзыва токена: [deploy/keycloak/keycloak.http](deploy/keycloak/keycloak.http). Запуск через `podman run` без compose и подробное описание: [docs/en/09-identity.md](docs/en/09-identity.md). Пароли и секреты в realm-файле только для локальной разработки.
 
 ### Shop API через Azure Service Bus (локальный эмулятор)
 
