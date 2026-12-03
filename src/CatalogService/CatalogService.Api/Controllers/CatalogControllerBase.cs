@@ -4,7 +4,12 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CatalogService.Api.Controllers;
 
+/// <remarks>
+/// Every endpoint needs a valid access token (401 without one). Reading is open to any role;
+/// creating, changing and deleting are for the Manager role only (403 for the others).
+/// </remarks>
 [ApiController]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
 public abstract class CatalogControllerBase : ControllerBase
 {
     /// <summary>Links of the API version the current request was routed to.</summary>

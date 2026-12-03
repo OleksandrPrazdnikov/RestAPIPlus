@@ -23,7 +23,12 @@ public static class DependencyInjection
     /// Base address of the Catalog Service. When given, items are checked against the catalog and take their
     /// name, price and image from it; when <see langword="null"/>, the cart trusts what the client sends.
     /// </param>
-    public static IServiceCollection AddCartInfrastructure(this IServiceCollection services, string connectionString, Uri? catalogBaseUrl = null)
+    /// <param name="configureCatalogClient">Extra setup of the catalog's HTTP client, such as passing the caller's access token on.</param>
+    public static IServiceCollection AddCartInfrastructure(
+        this IServiceCollection services,
+        string connectionString,
+        Uri? catalogBaseUrl = null,
+        Action<IHttpClientBuilder>? configureCatalogClient = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
@@ -36,11 +41,12 @@ public static class DependencyInjection
 
         if (catalogBaseUrl is not null)
         {
-            services.AddHttpClient<ICatalogClient, HttpCatalogClient>(http =>
+            var catalogClient = services.AddHttpClient<ICatalogClient, HttpCatalogClient>(http =>
             {
                 http.BaseAddress = catalogBaseUrl;
                 http.Timeout = TimeSpan.FromSeconds(5);
             });
+            configureCatalogClient?.Invoke(catalogClient);
         }
 
         return services;

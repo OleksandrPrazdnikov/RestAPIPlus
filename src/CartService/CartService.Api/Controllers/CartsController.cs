@@ -1,12 +1,18 @@
+using ApiCommon;
 using Asp.Versioning;
 using CartService.Api.Contracts;
 using CartService.Application.Abstractions;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CartService.Api.Controllers;
 
 /// <summary>Shopping carts and their items. A cart is identified by a key chosen by the client.</summary>
+/// <remarks>Open to both roles, Manager and StoreCustomer: 401 without a valid access token, 403 for a token without either role.</remarks>
 [ApiController]
+[Authorize(Policy = Policies.ShopUser)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
 [ApiVersion("1.0")]
 [ApiVersion("2.0")]
 [Route("api/v{version:apiVersion}/carts")]
