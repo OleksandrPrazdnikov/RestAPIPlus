@@ -1,6 +1,6 @@
 # RestAPIPlus
 
-Репозиторий содержит шесть заданий:
+Репозиторий содержит задания курса:
 
 1. **Архитектура (task1).** Решение домашнего задания (`arch-hometask.jpg`): анализ текущей системы (Warehouse WinForms, BackOffice, Online Shop, Mobile App Service, общая SQL-база, сторонняя отчётность) и каркас целевого бэкенда.
    * Анализ проблем, целевая схема и план миграции: [docs/architecture.md](docs/architecture.md)
@@ -12,6 +12,7 @@
 5. **Интеграция Catalog и Cart через брокер (task4, неделя 2).** Когда в Catalog Service меняется товар (имя, цена, картинка и т.д.), он публикует событие `ProductUpdated` в topic `catalog-events` Azure Service Bus, а Cart Service слушает подписку `cart-service` и обновляет этот товар во всех корзинах. Доставка гарантирована: событие сохраняется вместе с товаром в одной транзакции SQL Server (outbox) и публикуется с повторами, слушатель повторяет обработку с паузой и после 5 попыток отправляет сообщение в dead-letter queue, обработка идемпотентна по версии товара. Подробности, настройка и тесты: [docs/en/08-catalog-cart-integration.md](docs/en/08-catalog-cart-integration.md).
 6. **Identity Management System (task5, часть 1).** Keycloak в контейнере, realm `restapiplus` импортируется из [deploy/keycloak/restapiplus-realm.json](deploy/keycloak/restapiplus-realm.json): роли `Manager` (права `Read`, `Create`, `Update`, `Delete`) и `StoreCustomer` (право `Read`), клиенты `shop-client` и `catalog-api`, тестовые пользователи `manager` и `customer`. Выдача токена, проверка (подпись по JWKS и introspection), refresh с ротацией и отзыв. Подробности: [docs/en/09-identity.md](docs/en/09-identity.md).
 7. **Авторизация в Catalog и Cart (task5, часть 2).** Оба сервиса принимают один и тот же токен Keycloak (общий issuer, `aud` = `catalog-api`, `cart-api`). Catalog: чтение для любой роли, создание, изменение и удаление только для `Manager` (иначе 403). Cart: все эндпоинты для `Manager` и `StoreCustomer`, middleware логирует claims токена (сам токен не пишется), запрос к каталогу идёт с токеном пользователя. Подробности: [docs/en/10-authorization.md](docs/en/10-authorization.md).
+8. **Code style и анализаторы (task6, часть 1).** Единые правила оформления кода для всех проектов решения: `.editorconfig` в корне, проверка при сборке и pre-push hook с `dotnet format`. Подробности: раздел [Code style](#code-style) ниже.
 
 ## Структура
 
@@ -123,6 +124,39 @@ dotnet run --project src/CartService/CartService.Api --launch-profile http   # h
 ```
 
 Документы OpenAPI создаются при каждой сборке `CartService.Api` в `src/CartService/CartService.Api/openapi/` (по одному на версию) и отдаются в рантайме как `/openapi/v1.json` и `/openapi/v2.json`.
+
+## Code style
+
+Стиль кода основан на [соглашениях .NET](https://learn.microsoft.com/dotnet/csharp/fundamentals/coding-style/coding-conventions) и задан в [.editorconfig](.editorconfig) в корне решения, поэтому одинаково применяется в Visual Studio, Rider, VS Code и в командной строке.
+
+* **Проверка при сборке.** [Directory.Build.props](Directory.Build.props) включает `EnforceCodeStyleInBuild`, анализаторы .NET (`AnalysisMode=Recommended`, `AnalysisLevel=latest`) и `TreatWarningsAsErrors`, так что нарушение правила ломает `dotnet build` и CI.
+* **Сортировка using.** `dotnet_sort_system_directives_first = true`: `System.*` идут первыми, остальные по алфавиту (проверяет `dotnet format`).
+* **Дополнительные правила, выключенные по умолчанию:**
+
+  | Правило | Что проверяет | Уровень |
+  |---------|---------------|---------|
+  | `IDE0005` | лишние `using` | error |
+  | `IDE0161` | file-scoped namespace (`namespace X;`) | warning |
+  | `IDE0044` | поле, которое не меняется, должно быть `readonly` | warning |
+  | `CA1805` | поле не инициализируется значением по умолчанию (`= 0`, `= null`) | warning |
+  | `IDE1006` | именование: `_camelCase` для приватных полей, `IName` для интерфейсов, `PascalCase` для типов, членов и констант | warning |
+  | `IDE0040`, `IDE0036`, `IDE0049`, `IDE0065` | явные модификаторы доступа, их порядок, `int` вместо `Int32`, `using` вне namespace | warning |
+
+  Предупреждения тоже ломают сборку из-за `TreatWarningsAsErrors`. Код миграций EF Core помечен как сгенерированный и не проверяется.
+* **Pre-push hook.** [.githooks/pre-push](.githooks/pre-push) запускает `dotnet format --verify-no-changes` и отменяет push, если код не соответствует правилам. Включается один раз после клонирования:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+Исправить код автоматически и проверить вручную:
+
+```bash
+dotnet format RestAPIPlus.slnx --severity warn                         # исправить
+dotnet format RestAPIPlus.slnx --severity warn --verify-no-changes     # только проверить
+```
+
+Пропустить проверку в крайнем случае: `git push --no-verify`.
 
 ## Что намеренно упрощено
 

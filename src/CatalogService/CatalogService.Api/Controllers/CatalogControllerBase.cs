@@ -1,4 +1,3 @@
-using Asp.Versioning;
 using CatalogService.Api.Hypermedia;
 using Microsoft.AspNetCore.Mvc;
 

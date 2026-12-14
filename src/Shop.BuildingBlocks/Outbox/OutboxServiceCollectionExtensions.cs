@@ -10,6 +10,8 @@ public static class OutboxServiceCollectionExtensions
     /// <summary>
     /// Registers the outbox dispatcher and the background relay. Modules add their own <see cref="IOutboxStore"/>.
     /// </summary>
+    /// <param name="services">The service collection to add the outbox services to.</param>
+    /// <param name="configuration">Application configuration with the outbox options.</param>
     /// <param name="eventAssemblies">Assemblies that declare the integration events (Shop.Contracts).</param>
     public static IServiceCollection AddOutbox(this IServiceCollection services, IConfiguration configuration, params Assembly[] eventAssemblies)
     {

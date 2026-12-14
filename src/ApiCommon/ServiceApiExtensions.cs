@@ -2,7 +2,6 @@ using System.Text.Json.Serialization;
 using Asp.Versioning;
 using Asp.Versioning.OpenApi;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.OpenApi;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
