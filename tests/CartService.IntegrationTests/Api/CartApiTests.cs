@@ -109,6 +109,7 @@ public sealed class CartApiTests : IDisposable
     [InlineData("{\"id\":1,\"name\":\"Mug\",\"price\":1,\"quantity\":0}")]
     [InlineData("{\"id\":1,\"name\":\"Mug\",\"price\":1,\"quantity\":1,\"image\":\"ftp://example.com/a.png\"}")]
     [InlineData("{\"id\":1,\"price\":1,\"quantity\":1}")]
+    [InlineData("{\"id\":1,\"name\":\"Mug\",\"quantity\":1}")]
     [InlineData("not json")]
     public async Task AddItem_InvalidBody_Returns400AndCreatesNoCart(string body)
     {

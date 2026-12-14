@@ -13,6 +13,7 @@
 6. **Identity Management System (task5, часть 1).** Keycloak в контейнере, realm `restapiplus` импортируется из [deploy/keycloak/restapiplus-realm.json](deploy/keycloak/restapiplus-realm.json): роли `Manager` (права `Read`, `Create`, `Update`, `Delete`) и `StoreCustomer` (право `Read`), клиенты `shop-client` и `catalog-api`, тестовые пользователи `manager` и `customer`. Выдача токена, проверка (подпись по JWKS и introspection), refresh с ротацией и отзыв. Подробности: [docs/en/09-identity.md](docs/en/09-identity.md).
 7. **Авторизация в Catalog и Cart (task5, часть 2).** Оба сервиса принимают один и тот же токен Keycloak (общий issuer, `aud` = `catalog-api`, `cart-api`). Catalog: чтение для любой роли, создание, изменение и удаление только для `Manager` (иначе 403). Cart: все эндпоинты для `Manager` и `StoreCustomer`, middleware логирует claims токена (сам токен не пишется), запрос к каталогу идёт с токеном пользователя. Подробности: [docs/en/10-authorization.md](docs/en/10-authorization.md).
 8. **Code style и анализаторы (task6, часть 1).** Единые правила оформления кода для всех проектов решения: `.editorconfig` в корне, проверка при сборке и pre-push hook с `dotnet format`. Подробности: раздел [Code style](#code-style) ниже.
+9. **SonarQube (task6, часть 2).** Локальный SonarQube в контейнере, анализ решения через `dotnet-sonarscanner`, исправлены все замечания уровня Major и выше. Подробности: раздел [SonarQube](#sonarqube) ниже.
 
 ## Структура
 
@@ -157,6 +158,29 @@ dotnet format RestAPIPlus.slnx --severity warn --verify-no-changes     # тол�
 ```
 
 Пропустить проверку в крайнем случае: `git push --no-verify`.
+
+## SonarQube
+
+Метрики качества и возможные проблемы кода проверяются локальным SonarQube Community Build.
+
+1. Запустить SonarQube в контейнере (Docker или Podman, нужно около 2 ГБ памяти) и дождаться, пока `http://localhost:9000/api/system/status` вернёт `"status":"UP"`:
+
+```bash
+docker run -d --name restapiplus-sonarqube -p 9000:9000 -e SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true \
+  -v sonarqube_data:/opt/sonarqube/data -v sonarqube_extensions:/opt/sonarqube/extensions sonarqube:community
+```
+
+2. Войти на `http://localhost:9000` (первый вход `admin` / `admin`, SonarQube попросит сменить пароль), создать токен *My Account → Security → Global Analysis Token* и записать его в `.env` (файл не попадает в git): `SONAR_TOKEN=squ_...`.
+3. Установить сканер (нужна Java 17+) и запустить анализ:
+
+```powershell
+dotnet tool install --global dotnet-sonarscanner
+./scripts/sonar-analyze.ps1
+```
+
+Скрипт [scripts/sonar-analyze.ps1](scripts/sonar-analyze.ps1) выполняет `sonarscanner begin`, сборку решения и `sonarscanner end`, а отчёт открывается по адресу `http://localhost:9000/dashboard?id=RestAPIPlus`. Миграции EF Core исключены из анализа. Скрипт также обходит две особенности Windows: Java получает короткую папку для своего служебного сокета, а если Podman на WSL публикует порт только на `::1`, Java переключается на IPv6.
+
+Результат первого анализа: 0 bugs, 0 vulnerabilities, рейтинги A, дублирование 0,8 %, Quality Gate пройден. Нашлось 6 замечаний уровня Major (`S6964`, under-posting): числовые поля запросов `AddCartItemRequest` (Cart) и `SaveProductRequest` (Catalog) без значения в JSON молча становились `0`. Теперь они помечены `[JsonRequired]`, а запрос без такого поля получает `400`. На это добавлены тесты. Остались 8 замечаний уровня Info. Замечаний уровня Major, Critical и Blocker нет.
 
 ## Что намеренно упрощено
 

@@ -5,7 +5,7 @@ using CatalogService.Domain.Entities;
 
 namespace CatalogService.Api.Contracts;
 
-/// <summary>Body of POST and PUT on a product; PUT replaces every field.</summary>
+/// <summary>Body of POST and PUT on a product; PUT replaces every field. Value-type fields must be present in the JSON body (no silent 0).</summary>
 /// <param name="Name">Name, at most 50 characters.</param>
 /// <param name="CategoryId">Id of the category the product belongs to; it must exist.</param>
 /// <param name="Price">Price with at most two decimal places, not negative.</param>
@@ -14,9 +14,9 @@ namespace CatalogService.Api.Contracts;
 /// <param name="Image">Optional absolute http or https URL of the picture.</param>
 public sealed record SaveProductRequest(
     [Required, StringLength(Product.NameMaxLength)] string Name,
-    int CategoryId,
-    [Range(typeof(decimal), "0", "9999999999999999.99")] decimal Price,
-    [Range(1, int.MaxValue)] int Amount,
+    [property: JsonRequired] int CategoryId,
+    [property: JsonRequired][Range(typeof(decimal), "0", "9999999999999999.99")] decimal Price,
+    [property: JsonRequired][Range(1, int.MaxValue)] int Amount,
     string? Description = null,
     Uri? Image = null);
 
