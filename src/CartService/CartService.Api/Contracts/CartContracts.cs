@@ -1,19 +1,20 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using CartService.Domain.Entities;
 
 namespace CartService.Api.Contracts;
 
-/// <summary>An item to put into a cart.</summary>
+/// <summary>An item to put into a cart. Value-type fields must be present in the JSON body (no silent 0).</summary>
 /// <param name="Id">Identifier of the item in the catalog.</param>
 /// <param name="Name">Display name, at most 50 characters.</param>
 /// <param name="Price">Unit price with at most two decimal places, not negative.</param>
 /// <param name="Quantity">How many units to add, a positive number.</param>
 /// <param name="Image">Optional absolute http or https URL of the picture.</param>
 public sealed record AddCartItemRequest(
-    [Range(1, int.MaxValue)] int Id,
+    [property: JsonRequired][Range(1, int.MaxValue)] int Id,
     [Required, StringLength(CartItem.NameMaxLength)] string Name,
-    [Range(typeof(decimal), "0", "9999999999999999.99")] decimal Price,
-    [Range(1, int.MaxValue)] int Quantity,
+    [property: JsonRequired][Range(typeof(decimal), "0", "9999999999999999.99")] decimal Price,
+    [property: JsonRequired][Range(1, int.MaxValue)] int Quantity,
     Uri? Image = null);
 
 /// <summary>A line of a cart.</summary>

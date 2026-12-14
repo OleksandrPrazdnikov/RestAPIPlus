@@ -203,6 +203,8 @@ public sealed class CatalogApiTests : IClassFixture<CatalogDatabaseFixture>, IDi
 
         await PostAsync("/api/v1/products", new { name = "Free", categoryId, price = -1m, amount = 1 }, HttpStatusCode.BadRequest);
         await PostAsync("/api/v1/products", new { name = "None", categoryId, price = 1m, amount = 0 }, HttpStatusCode.BadRequest);
+        // Value-type fields must be sent: a missing price is not read as 0.
+        await PostAsync("/api/v1/products", new { name = "NoPrice", categoryId, amount = 1 }, HttpStatusCode.BadRequest);
         await PostAsync("/api/v1/products", new { name = "Ghost", categoryId = int.MaxValue, price = 1m, amount = 1 }, HttpStatusCode.BadRequest);
     }
 
