@@ -65,21 +65,31 @@ public static class ServiceApiExtensions
             return Task.CompletedTask;
         });
         options.Document.AddDocumentTransformer<ResponseMediaTypesTransformer>();
+        options.Document.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
         options.Document.AddSchemaTransformer<ConstructorParameterAnnotationsTransformer>();
     }
 
-    /// <summary>Maps the controllers, the OpenAPI document of every version (<c>/openapi/v1.json</c>, ...) and the <c>/scalar</c> page.</summary>
-    public static WebApplication UseServiceApi(this WebApplication app)
+    /// <summary>
+    /// Maps the controllers, the OpenAPI document of every version (<c>/openapi/v1.json</c>, ...) and the <c>/scalar</c> page.
+    /// Authentication runs before <paramref name="afterAuthentication"/>, authorization after it; the documents and the
+    /// <c>/scalar</c> page are open to anyone, the controllers need a token (see <see cref="ServiceAuthenticationExtensions"/>).
+    /// </summary>
+    /// <param name="app">The application.</param>
+    /// <param name="afterAuthentication">Middleware that needs the authenticated user, such as logging of the token.</param>
+    public static WebApplication UseServiceApi(this WebApplication app, Action<IApplicationBuilder>? afterAuthentication = null)
     {
         ArgumentNullException.ThrowIfNull(app);
 
         app.UseExceptionHandler();
         app.UseStatusCodePages();
+        app.UseAuthentication();
+        afterAuthentication?.Invoke(app);
+        app.UseAuthorization();
 
         var documents = app.Services.GetRequiredService<Asp.Versioning.ApiExplorer.IApiVersionDescriptionProvider>()
             .ApiVersionDescriptions.Select(d => d.GroupName).ToArray();
-        app.MapOpenApi().WithDocumentPerVersion();
-        app.MapScalarApiReference(options => options.AddDocuments(documents));
+        app.MapOpenApi().WithDocumentPerVersion().AllowAnonymous();
+        app.MapScalarApiReference(options => options.AddDocuments(documents)).AllowAnonymous();
         app.MapControllers();
         return app;
     }

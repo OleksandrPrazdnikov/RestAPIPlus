@@ -1,4 +1,5 @@
 using ApiCommon;
+using CartService.Api.Middleware;
 using CartService.Application;
 using CartService.Application.Exceptions;
 using CartService.Domain.Exceptions;
@@ -10,14 +11,22 @@ var connectionString = builder.Configuration.GetConnectionString("Cart")
     ?? throw new InvalidOperationException("Connection string 'Cart' is not configured.");
 
 // Optional: with a catalog address the cart takes name and price of an item from the Catalog Service.
+// The Catalog Service needs an access token too: the cart passes on the token of the user who called it.
 var catalogBaseUrl = builder.Configuration["Catalog:BaseUrl"];
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddTransient<ForwardAccessTokenHandler>();
 builder.Services.AddCartApplication().AddCartInfrastructure(
     connectionString,
-    string.IsNullOrWhiteSpace(catalogBaseUrl) ? null : new Uri(catalogBaseUrl));
+    string.IsNullOrWhiteSpace(catalogBaseUrl) ? null : new Uri(catalogBaseUrl),
+    catalogClient => catalogClient.AddHttpMessageHandler<ForwardAccessTokenHandler>());
 
 // Listener of catalog changes: when a product's name, price or image changes in the Catalog Service, the carts follow.
 // Messaging:Transport = AzureServiceBus reads the "catalog-events" topic, see docs/en/08-catalog-cart-integration.md.
 builder.Services.AddCartIntegrationEvents(builder.Configuration);
+
+// Access tokens of the Keycloak realm restapiplus: the same issuer for every service, "cart-api" must be in aud.
+// See docs/en/10-authorization.md.
+builder.Services.AddServiceAuthentication(builder.Configuration);
 
 // AddServiceApi has already called AddApiExplorer, the analyzer just cannot see it across the project boundary.
 #pragma warning disable AV0031
@@ -37,7 +46,9 @@ builder.Services
 #pragma warning restore AV0031
 
 var app = builder.Build();
-app.UseServiceApi();
+
+// Logs who called and what the access token says (claims only, never the token itself), see AccessTokenLoggingMiddleware.
+app.UseServiceApi(afterAuthentication: api => api.UseMiddleware<AccessTokenLoggingMiddleware>());
 
 await app.RunAsync();
 

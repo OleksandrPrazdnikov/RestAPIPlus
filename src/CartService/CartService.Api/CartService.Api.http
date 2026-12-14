@@ -1,7 +1,18 @@
 @host = http://localhost:5100
+@oidc = http://localhost:8180/realms/restapiplus/protocol/openid-connect
+@token = {{login.response.body.$.access_token}}
+
+### Sign in first: every /api endpoint needs an access token of the Keycloak realm (5 min).
+# Both roles may use the carts: manager / Manager123! works the same.
+# @name login
+POST {{oidc}}/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password&client_id=shop-client&username=customer&password=Customer123!
 
 ### Add an item; the cart "alice" is created if it does not exist
 POST {{host}}/api/v1/carts/alice/items
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -14,30 +25,36 @@ Content-Type: application/json
 
 ### Adding the same item again sums the quantities
 POST {{host}}/api/v1/carts/alice/items
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 { "id": 1, "name": "Phone", "price": 499.99, "quantity": 2 }
 
 ###
 POST {{host}}/api/v2/carts/alice/items
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 { "id": 2, "name": "Case", "price": 19.00, "quantity": 1 }
 
 ### With "Catalog:BaseUrl" set, name and price come from the Catalog Service, whatever the request says
 POST {{host}}/api/v1/carts/alice/items
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 { "id": 1, "name": "ignored", "price": 0.01, "quantity": 1 }
 
 ### Version 1: the cart model (key and items)
 GET {{host}}/api/v1/carts/alice
+Authorization: Bearer {{token}}
 
 ### Version 2: the list of items
 GET {{host}}/api/v2/carts/alice
+Authorization: Bearer {{token}}
 
 ### Remove an item
 DELETE {{host}}/api/v1/carts/alice/items/1
+Authorization: Bearer {{token}}
 
 ### One OpenAPI document per version
 GET {{host}}/openapi/v1.json

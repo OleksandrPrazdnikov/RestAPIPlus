@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
+using ApiCommon;
 using Asp.Versioning;
 using CatalogService.Api.Contracts;
 using CatalogService.Application.Abstractions;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CatalogService.Api.Controllers;
@@ -60,6 +62,8 @@ public sealed class CategoriesController(ICategoryService categories) : CatalogC
 
     /// <summary>Adds a category.</summary>
     [HttpPost]
+    [Authorize(Policy = Policies.ManagerOnly)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<CategoryResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<CategoryResponse>> Create(SaveCategoryRequest request, CancellationToken cancellationToken)
@@ -76,6 +80,8 @@ public sealed class CategoriesController(ICategoryService categories) : CatalogC
     /// The new version is returned in the <c>ETag</c> header.
     /// </remarks>
     [HttpPut("{id:int}")]
+    [Authorize(Policy = Policies.ManagerOnly)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<CategoryResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -91,6 +97,8 @@ public sealed class CategoriesController(ICategoryService categories) : CatalogC
     /// <summary>Deletes a category together with all its products. A category that has subcategories cannot be deleted.</summary>
     /// <remarks>Send the <c>ETag</c> you read as <c>If-Match</c> to delete the category only if nobody changed it since (412 otherwise).</remarks>
     [HttpDelete("{id:int}")]
+    [Authorize(Policy = Policies.ManagerOnly)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]

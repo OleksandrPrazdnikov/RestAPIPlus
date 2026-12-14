@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
+using RestAPIPlus.Tests;
 
 namespace CartService.IntegrationTests.Api;
 
@@ -23,12 +24,15 @@ public sealed class CartApiCatalogTests : IDisposable
         {
             builder.UseSetting("ConnectionStrings:Cart", _database.ConnectionString);
             builder.UseSetting("Catalog:BaseUrl", "http://catalog.test/");
+            builder.UseTestJwt();
             builder.ConfigureServices(services =>
                 services.ConfigureAll<HttpClientFactoryOptions>(options =>
                     options.HttpMessageHandlerBuilderActions.Add(b => b.PrimaryHandler = _catalog)));
         });
-        _client = _factory.CreateClient();
+        _client = _factory.CreateClient().WithToken(_token);
     }
+
+    private readonly string _token = TestJwt.CreateToken("customer", TestJwt.StoreCustomer);
 
     public void Dispose()
     {
@@ -92,15 +96,27 @@ public sealed class CartApiCatalogTests : IDisposable
         Assert.Equal(["http://catalog.test/api/v1/products/7"], _catalog.Requested);
     }
 
+    [Fact]
+    public async Task AddItem_PassesTheCallersAccessTokenOnToTheCatalog()
+    {
+        await _client.PostAsJsonAsync(Url("/api/v1/carts/alice/items"), new { id = 7, name = "Phone", price = 1m, quantity = 1 });
+
+        Assert.Equal([$"Bearer {_token}"], _catalog.Authorizations);
+    }
+
     private sealed class StubCatalogHandler : HttpMessageHandler
     {
         private readonly List<string> _requested = [];
+        private readonly List<string> _authorizations = [];
 
         public IReadOnlyList<string> Requested => _requested;
+
+        public IReadOnlyList<string> Authorizations => _authorizations;
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             _requested.Add(request.RequestUri!.ToString());
+            _authorizations.Add(request.Headers.Authorization?.ToString() ?? "");
             return Task.FromResult(request.RequestUri.AbsolutePath switch
             {
                 "/api/v1/products/7" => Json("""{"id":7,"name":"Phone","description":"<p>x</p>","image":"https://cdn.example.com/phone.png","categoryId":1,"price":499.99,"amount":10}"""),

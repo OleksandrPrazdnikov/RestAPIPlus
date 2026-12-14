@@ -1,40 +1,60 @@
 @host = http://localhost:5090
+@oidc = http://localhost:8180/realms/restapiplus/protocol/openid-connect
+@token = {{login.response.body.$.access_token}}
+
+### Sign in first: every /api endpoint needs an access token of the Keycloak realm (5 min).
+# The manager may change the catalog; with customer / Customer123! the POST, PUT and DELETE requests return 403.
+# @name login
+POST {{oidc}}/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password&client_id=shop-client&username=manager&password=Manager123!
 
 ### Entry point: follow the links instead of hard-coding URLs
 GET {{host}}/api/v1
+Authorization: Bearer {{token}}
 
 ### Categories
 GET {{host}}/api/v1/categories
+Authorization: Bearer {{token}}
 
 ### Second version: the same list, paginated
 GET {{host}}/api/v2/categories?page=1&pageSize=10
+Authorization: Bearer {{token}}
 
 ###
 POST {{host}}/api/v1/categories
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 { "name": "Electronics" }
 
 ###
 GET {{host}}/api/v1/categories/1
+Authorization: Bearer {{token}}
 
 ###
 PUT {{host}}/api/v1/categories/1
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 { "name": "Consumer electronics", "image": "https://cdn.example.com/electronics.png" }
 
 ### Removes the category together with its products
 DELETE {{host}}/api/v1/categories/1
+Authorization: Bearer {{token}}
 
 ### Products: filter by category and paginate
 GET {{host}}/api/v1/products?categoryId=1&page=1&pageSize=20
+Authorization: Bearer {{token}}
 
 ###
 GET {{host}}/api/v1/products/1
+Authorization: Bearer {{token}}
 
 ###
 POST {{host}}/api/v1/products
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -48,6 +68,7 @@ Content-Type: application/json
 
 ### The ETag header of a GET is the version of the product; sending it as If-Match makes the change safe (412 if someone else changed it first)
 PUT {{host}}/api/v1/products/1
+Authorization: Bearer {{token}}
 Content-Type: application/json
 If-Match: "0"
 
@@ -55,12 +76,14 @@ If-Match: "0"
 
 ###
 PUT {{host}}/api/v1/products/1
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 { "name": "Phone X", "categoryId": 1, "price": 599.00, "amount": 4 }
 
 ###
 DELETE {{host}}/api/v1/products/1
+Authorization: Bearer {{token}}
 
 ### One OpenAPI document per version
 GET {{host}}/openapi/v1.json
