@@ -1,0 +1,22 @@
+#!/bin/sh
+# Pre-push check: the code must follow the style and analyzer rules from .editorconfig.
+# Enable once per clone:  git config core.hooksPath .githooks
+# Skip in an emergency:   git push --no-verify
+
+echo "pre-push: dotnet format --verify-no-changes"
+
+if ! command -v dotnet >/dev/null 2>&1; then
+    echo "pre-push: dotnet SDK not found, cannot check code style." >&2
+    exit 1
+fi
+
+root=$(git rev-parse --show-toplevel)
+
+if ! dotnet format "$root/RestAPIPlus.slnx" --verify-no-changes --severity warn --verbosity quiet; then
+    echo "" >&2
+    echo "pre-push: code style check failed. Run 'dotnet format RestAPIPlus.slnx --severity warn'," >&2
+    echo "pre-push: review the changes, commit them and push again." >&2
+    exit 1
+fi
+
+echo "pre-push: code style OK"

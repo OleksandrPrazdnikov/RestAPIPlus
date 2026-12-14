@@ -28,6 +28,8 @@ public static class MessagingServiceCollectionExtensions
     /// keeps the bus registered by <c>AddBuildingBlocks</c>; <see cref="MessagingTransports.AzureServiceBus"/>
     /// replaces it with the Service Bus publisher and starts the hosted consumer.
     /// </summary>
+    /// <param name="services">The service collection to add the messaging services to.</param>
+    /// <param name="configuration">Application configuration with the <c>Messaging</c> section.</param>
     /// <param name="eventAssemblies">Assemblies that declare the integration events (Shop.Contracts).</param>
     public static IServiceCollection AddShopMessaging(this IServiceCollection services, IConfiguration configuration, params Assembly[] eventAssemblies)
     {

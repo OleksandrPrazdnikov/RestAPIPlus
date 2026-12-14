@@ -4,7 +4,6 @@ using CatalogService.Application.Exceptions;
 using CatalogService.Contracts;
 using CatalogService.Infrastructure;
 using CatalogService.Infrastructure.Messaging;
-using CatalogService.Infrastructure.Persistence.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

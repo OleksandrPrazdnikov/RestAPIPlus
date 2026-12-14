@@ -2,8 +2,8 @@ using System.ComponentModel.DataAnnotations;
 using ApiCommon;
 using Asp.Versioning;
 using CatalogService.Api.Contracts;
-using CatalogService.Application.Abstractions;
 using CatalogService.Api.Hypermedia;
+using CatalogService.Application.Abstractions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 

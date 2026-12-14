@@ -9,7 +9,7 @@ namespace CartService.IntegrationTests.Messaging;
 
 /// <summary>
 /// The listener as the running Cart API has it registered: an event from the catalog changes what clients see
-/// in their carts. The broker itself is covered by <see cref="ServiceBusCatalogToCartTests"/>.
+/// in their carts. The broker itself is covered by <c>CatalogToCartOverServiceBusTests</c> in CatalogCart.EndToEndTests.
 /// </summary>
 public sealed class ProductUpdatedListenerTests : IDisposable
 {
