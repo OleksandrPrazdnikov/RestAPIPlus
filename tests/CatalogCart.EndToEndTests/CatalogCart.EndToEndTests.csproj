@@ -22,5 +22,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Shared\TestJwt.cs" Link="Shared\TestJwt.cs" />
+    <Compile Include="..\Shared\TempDatabase.cs" Link="Shared\TempDatabase.cs" />
   </ItemGroup>
 </Project>

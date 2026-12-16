@@ -22,6 +22,7 @@ public sealed class CartApiCatalogTests : IDisposable
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseSetting("ConnectionStrings:Cart", _database.ConnectionString);
+            builder.UseSetting("Messaging:Transport", "InProcess");
             builder.UseSetting("Catalog:BaseUrl", "http://catalog.test/");
             builder.UseTestJwt();
             builder.ConfigureServices(services =>

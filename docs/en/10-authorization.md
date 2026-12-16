@@ -86,13 +86,13 @@ A request whose `Authorization` header holds a token that failed validation is l
 
 ## Trying it
 
-1. Keycloak with the updated realm. The import skips an existing realm, so recreate the container after pulling this change:
+1. Keycloak and the other containers (see [11. Containerized dependencies](11-containerized-dependencies.md)). The import skips an existing realm, so after a change of the realm file recreate the container with `docker compose up -d --force-recreate keycloak`:
 
    ```powershell
-   podman rm -f restapiplus-keycloak     # then start it as in docs/en/09-identity.md
+   ./scripts/start-dependencies.ps1
    ```
 
-2. The services, each in its own terminal (the catalog's database is created with `dotnet ef database update`, see the [Catalog Service README](../../src/CatalogService/README.md)):
+2. The services, each in its own terminal (the catalog creates its database on start):
 
    ```powershell
    dotnet run --project src/CatalogService/CatalogService.Api --launch-profile http
@@ -138,4 +138,4 @@ The integration tests keep the real `JwtBearer` validation and swap only the key
 
 ---
 
-Previous: [9. Identity management: Keycloak](09-identity.md) · Back to [contents](README.md)
+Previous: [9. Identity management: Keycloak](09-identity.md) · Next: [11. Containerized dependencies](11-containerized-dependencies.md)

@@ -61,7 +61,17 @@
                   "RequiresSession": false
                 },
                 "Rules": []
-              },
+              }
+            ]
+          },
+          {
+            "Name": "catalog-events-tests",
+            "Properties": {
+              "DefaultMessageTimeToLive": "PT1H",
+              "DuplicateDetectionHistoryTimeWindow": "PT5M",
+              "RequiresDuplicateDetection": true
+            },
+            "Subscriptions": [
               {
                 "Name": "cart-tests",
                 "Properties": {

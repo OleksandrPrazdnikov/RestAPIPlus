@@ -1,5 +1,6 @@
 using CartService.Domain.Entities;
-using LiteDB;
+using MongoDB.Bson;
+using MongoDB.Bson.Serialization.Attributes;
 
 namespace CartService.Infrastructure.Persistence;
 
@@ -9,11 +10,15 @@ internal sealed class CartDocument
     [BsonId]
     public string Key { get; set; } = string.Empty;
 
+    /// <summary>Grows by one with every write; a writer that read an older revision has to start over.</summary>
+    public long Revision { get; set; }
+
     public List<CartItemDocument> Items { get; set; } = [];
 
-    public static CartDocument From(Cart cart) => new()
+    public static CartDocument From(Cart cart, long revision) => new()
     {
         Key = cart.Key,
+        Revision = revision,
         Items = [.. cart.Items.Select(CartItemDocument.From)],
     };
 
@@ -28,6 +33,7 @@ internal sealed class CartItemDocument
 
     public string? Image { get; set; }
 
+    [BsonRepresentation(BsonType.Decimal128)]
     public decimal Price { get; set; }
 
     public int Quantity { get; set; }

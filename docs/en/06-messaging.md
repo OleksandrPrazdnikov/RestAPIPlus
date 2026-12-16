@@ -98,7 +98,7 @@ Requirements: Docker Desktop or Podman with compose; about 2 GB of free memory f
 2. Start the emulator. It creates the topic `shop-events` with subscriptions `shop-api` and `shop-tests` from [`deploy/servicebus-emulator/Config.json`](../../deploy/servicebus-emulator/Config.json):
 
    ```powershell
-   docker compose up -d
+   docker compose up -d servicebus-emulator
    ```
 
    Ready when `http://localhost:5300/health` returns `"status":"healthy"`.

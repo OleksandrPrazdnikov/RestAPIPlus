@@ -7,13 +7,14 @@
    * English documentation with diagrams: [docs/en/README.md](docs/en/README.md), всё одним файлом: [docs/en/architecture-homework.pdf](docs/en/architecture-homework.pdf)
    * Код: модульный монолит на .NET 10, который заменяет четыре копии Authentication/BLL/DAL одним API.
 2. **Catalog Service (task2).** Слои бизнес-логики (BLL) и доступа к данным (DAL) для каталога (категории и товары) по Clean Architecture, каждый слой в отдельной сборке, хранилище SQL Server, а поверх них REST API с версионированием и OpenAPI-документацией по каждой версии. Подробности, правила, API, тестируемость и точки расширения: [src/CatalogService/README.md](src/CatalogService/README.md).
-3. **Cart Service (task3, часть 2).** REST API корзины (получить корзину, добавить и удалить позицию) с версиями v1 и v2, хранилище LiteDB, документация OpenAPI генерируется при сборке из XML-комментариев. Подробности: [src/CartService/README.md](src/CartService/README.md).
+3. **Cart Service (task3, часть 2).** REST API корзины (получить корзину, добавить и удалить позицию) с версиями v1 и v2, хранилище MongoDB, документация OpenAPI генерируется при сборке из XML-комментариев. Подробности: [src/CartService/README.md](src/CartService/README.md).
 4. **Брокер сообщений (task4, неделя 1).** Интеграционные события заказа (`OrderPlaced`, `StockReserved`, `OrderConfirmed` и др.) могут идти через Azure Service Bus (topic `shop-events`, подписка на сервис) вместо in-process шины. Переключается настройкой `Messaging:Transport`, локально работает на официальном эмуляторе в Docker. Подробности, настройка и тесты: [docs/en/06-messaging.md](docs/en/06-messaging.md). Заказ и его событие сохраняются в одной транзакции (transactional outbox), фоновый relay публикует их с повторами и после падения процесса: [docs/en/07-outbox.md](docs/en/07-outbox.md).
 5. **Интеграция Catalog и Cart через брокер (task4, неделя 2).** Когда в Catalog Service меняется товар (имя, цена, картинка и т.д.), он публикует событие `ProductUpdated` в topic `catalog-events` Azure Service Bus, а Cart Service слушает подписку `cart-service` и обновляет этот товар во всех корзинах. Доставка гарантирована: событие сохраняется вместе с товаром в одной транзакции SQL Server (outbox) и публикуется с повторами, слушатель повторяет обработку с паузой и после 5 попыток отправляет сообщение в dead-letter queue, обработка идемпотентна по версии товара. Подробности, настройка и тесты: [docs/en/08-catalog-cart-integration.md](docs/en/08-catalog-cart-integration.md).
 6. **Identity Management System (task5, часть 1).** Keycloak в контейнере, realm `restapiplus` импортируется из [deploy/keycloak/restapiplus-realm.json](deploy/keycloak/restapiplus-realm.json): роли `Manager` (права `Read`, `Create`, `Update`, `Delete`) и `StoreCustomer` (право `Read`), клиенты `shop-client` и `catalog-api`, тестовые пользователи `manager` и `customer`. Выдача токена, проверка (подпись по JWKS и introspection), refresh с ротацией и отзыв. Подробности: [docs/en/09-identity.md](docs/en/09-identity.md).
 7. **Авторизация в Catalog и Cart (task5, часть 2).** Оба сервиса принимают один и тот же токен Keycloak (общий issuer, `aud` = `catalog-api`, `cart-api`). Catalog: чтение для любой роли, создание, изменение и удаление только для `Manager` (иначе 403). Cart: все эндпоинты для `Manager` и `StoreCustomer`, middleware логирует claims токена (сам токен не пишется), запрос к каталогу идёт с токеном пользователя. Подробности: [docs/en/10-authorization.md](docs/en/10-authorization.md).
 8. **Code style и анализаторы (task6, часть 1).** Единые правила оформления кода для всех проектов решения: `.editorconfig` в корне, проверка при сборке и pre-push hook с `dotnet format`. Подробности: раздел [Code style](#code-style) ниже.
 9. **SonarQube (task6, часть 2).** Локальный SonarQube в контейнере, анализ решения через `dotnet-sonarscanner`, исправлены все замечания уровня Major и выше. Подробности: раздел [SonarQube](#sonarqube) ниже.
+10. **Зависимости в контейнерах.** Все внешние зависимости Catalog и Cart запускаются из готовых образов одним [docker-compose.yml](docker-compose.yml): SQL Server (Catalog), MongoDB (Cart, вместо встроенной LiteDB), эмулятор Azure Service Bus, Keycloak. Оба сервиса настроены на эти контейнеры. Подробности: [docs/en/11-containerized-dependencies.md](docs/en/11-containerized-dependencies.md).
 
 ## Структура
 
@@ -35,14 +36,14 @@ src/
     CatalogService.Contracts/       интеграционное событие ProductUpdated, единственное, что Cart Service знает о каталоге
     CatalogService.Infrastructure/  DAL: EF Core + SQL Server, репозитории, миграции, outbox и публикация событий
     CatalogService.Api/             REST API (ASP.NET Core, контроллеры, версии v1 и v2, OpenAPI, гипермедиа-ссылки)
-  CartService/           task3, Cart Service, те же слои: Domain, Application, Infrastructure (LiteDB, слушатель ProductUpdated), Api
+  CartService/           task3, Cart Service, те же слои: Domain, Application, Infrastructure (MongoDB, слушатель ProductUpdated), Api
 tests/
   Shop.Tests/            юнит-тесты агрегата Order и сквозные тесты API через WebApplicationFactory (в т.ч. через Service Bus, если он доступен)
   Shop.Messaging.Tests/  юнит-тесты транспорта Azure Service Bus (без брокера)
   CatalogService.UnitTests/         юнит-тесты домена, BLL и построения гипермедиа-ссылок (репозитории подменяются через NSubstitute)
   CatalogService.IntegrationTests/  интеграционные тесты DAL, BLL+DAL и HTTP API (WebApplicationFactory) на SQL Server LocalDB
   CartService.UnitTests/            юнит-тесты домена корзины и её use case-ов
-  CartService.IntegrationTests/     интеграционные тесты репозитория LiteDB и HTTP API корзины, v1 и v2
+  CartService.IntegrationTests/     интеграционные тесты репозитория MongoDB и HTTP API корзины, v1 и v2
   CatalogCart.EndToEndTests/        сквозные тесты Catalog -> Service Bus -> Cart (только с SHOP_SERVICEBUS_CONNECTION_STRING)
 ```
 
@@ -75,8 +76,8 @@ tests/
 Документация OpenAPI у каждой версии своя: `/openapi/v1.json` и `/openapi/v2.json`, интерактивная страница `/scalar`. Примеры запросов: [src/CatalogService/CatalogService.Api/CatalogService.Api.http](src/CatalogService/CatalogService.Api/CatalogService.Api.http).
 
 ```bash
-dotnet ef database update --project src/CatalogService/CatalogService.Infrastructure
-dotnet run --project src/CatalogService/CatalogService.Api --launch-profile http   # http://localhost:5090
+./scripts/start-dependencies.ps1                             # зависимости в контейнерах, нужен PowerShell 7
+dotnet run --project src/CatalogService/CatalogService.Api   # http://localhost:5090
 ```
 
 ## Запуск
@@ -92,12 +93,12 @@ dotnet test tests/Shop.Tests                         # тесты через Ser
 dotnet test tests/Shop.Messaging.Tests
 dotnet test tests/CatalogService.UnitTests
 dotnet test tests/CartService.UnitTests
-dotnet test tests/CartService.IntegrationTests       # LiteDB, внешние сервисы не нужны
+dotnet test tests/CartService.IntegrationTests       # нужен контейнер cart-mongo, либо CART_TEST_SERVER с другим сервером
 dotnet test tests/CatalogService.IntegrationTests   # нужен SQL Server LocalDB, либо CATALOG_TEST_SERVER с другим сервером
-dotnet test tests/CatalogCart.EndToEndTests         # LocalDB и Service Bus (эмулятор), иначе пропускаются
+dotnet test tests/CatalogCart.EndToEndTests         # SQL Server, MongoDB и Service Bus (эмулятор), иначе пропускаются
 ```
 
-Интеграционные тесты Catalog Service сами создают временную базу `CatalogService_Tests_<guid>` через миграции и удаляют её после прогона. Схему рабочей базы создаёт `dotnet ef database update`, выполненный в `src/CatalogService/CatalogService.Infrastructure` (строка подключения по умолчанию указывает на LocalDB, переопределяется переменной `CATALOG_CONNECTION_STRING`).
+Интеграционные тесты Catalog Service сами создают временную базу `CatalogService_Tests_<guid>` через миграции и удаляют её после прогона. В режиме разработки Catalog Service сам создаёт рабочую базу и применяет миграции при запуске. Вручную это делает `dotnet ef database update`, выполненный в `src/CatalogService/CatalogService.Infrastructure` (строка подключения по умолчанию указывает на LocalDB, переопределяется переменной `CATALOG_CONNECTION_STRING`).
 
 ```bash
 dotnet run --project src/Shop.Api --launch-profile http
@@ -121,7 +122,8 @@ OpenAPI-описание в режиме разработки: `http://localhost
 | `DELETE /api/v{n}/carts/{key}/items/{itemId}` | удалить позицию, `200` (`404`, если корзины или позиции нет) |
 
 ```bash
-dotnet run --project src/CartService/CartService.Api --launch-profile http   # http://localhost:5100, страница документации /scalar
+./scripts/start-dependencies.ps1                       # зависимости в контейнерах, нужен PowerShell 7
+dotnet run --project src/CartService/CartService.Api   # http://localhost:5100, страница документации /scalar
 ```
 
 Документы OpenAPI создаются при каждой сборке `CartService.Api` в `src/CartService/CartService.Api/openapi/` (по одному на версию) и отдаются в рантайме как `/openapi/v1.json` и `/openapi/v2.json`.
@@ -184,10 +186,10 @@ dotnet tool install --global dotnet-sonarscanner
 
 ## Что намеренно упрощено
 
-* Cart Service хранит корзины во встроенной LiteDB: один экземпляр сервиса владеет файлом, атомарность изменения корзины обеспечена блокировкой внутри процесса. Проверка цены по каталогу включается настройкой `Catalog:BaseUrl`, по умолчанию корзина доверяет данным клиента (подробности в README сервиса).
+* MongoDB в контейнере работает без аутентификации и доступна только с этого компьютера (`127.0.0.1`), в production нужны учётные записи и TLS. Проверка цены по каталогу включается настройкой `Catalog:BaseUrl`, по умолчанию корзина доверяет данным клиента (подробности в README сервиса).
 * Хранилища модулей `Shop.*` в памяти, кроме Ordering: заказы и их outbox лежат во встроенной LiteDB (`App_Data/ordering.db`). В реальной системе у каждого модуля свой `DbContext` и своя схема в SQL Server. Catalog Service, в отличие от них, работает с настоящей SQL Server базой.
 * У Catalog Service нет UI и нет аутентификации: API открыт. Её добавляют в хосте `CatalogService.Api`, слои под ним не меняются.
-* Шина событий по умолчанию синхронная и внутрипроцессная, Azure Service Bus включается настройкой (то же для Catalog и Cart Service: без брокера изменения товаров до корзин не доходят). Ordering пишет события через transactional outbox ([docs/en/07-outbox.md](docs/en/07-outbox.md)), Warehouse и Reporting пока публикуют напрямую, обработчики идемпотентны.
+* Шина событий по умолчанию синхронная и внутрипроцессная, Azure Service Bus включается настройкой. У Catalog и Cart Service он включён в режиме разработки (`appsettings.Development.json`): без брокера изменения товаров до корзин не доходят. Ordering пишет события через transactional outbox ([docs/en/07-outbox.md](docs/en/07-outbox.md)), Warehouse и Reporting пока публикуют напрямую, обработчики идемпотентны.
 
 ### Identity Management System (Keycloak)
 
@@ -212,7 +214,7 @@ docker compose up -d keycloak        # http://localhost:8180, консоль а�
 
 ```powershell
 Copy-Item .env.example .env          # задать MSSQL_SA_PASSWORD
-docker compose up -d                 # эмулятор Service Bus + SQL Server, готов, когда http://localhost:5300/health = healthy
+docker compose up -d servicebus-emulator   # эмулятор Service Bus + SQL Server, готов, когда http://localhost:5300/health = healthy
 dotnet user-secrets set "Messaging:AzureServiceBus:ConnectionString" "Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;" --project src/Shop.Api
 dotnet run --project src/Shop.Api --launch-profile http-servicebus
 ```

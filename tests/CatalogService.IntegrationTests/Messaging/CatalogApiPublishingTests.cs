@@ -17,6 +17,7 @@ public sealed class CatalogPublishingApiFactory(string connectionString, Recordi
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("ConnectionStrings:Catalog", connectionString);
+        builder.UseSetting("Messaging:Transport", "InProcess");
         builder.UseSetting("Messaging:Outbox:PollingInterval", "00:00:00.100");
         builder.UseSetting("Messaging:Outbox:RetryDelay", "00:00:00");
         builder.UseTestJwt();

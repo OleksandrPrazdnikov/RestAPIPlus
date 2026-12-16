@@ -47,11 +47,11 @@ Design decisions worth knowing:
 ## REST API
 
 ```bash
-dotnet ef database update --project src/CatalogService/CatalogService.Infrastructure
-dotnet run --project src/CatalogService/CatalogService.Api --launch-profile http
+./scripts/start-dependencies.ps1                             # SQL Server, broker and Keycloak in containers (PowerShell 7)
+dotnet run --project src/CatalogService/CatalogService.Api
 ```
 
-The connection string is `ConnectionStrings:Catalog` (LocalDB by default). The API listens on `http://localhost:5090`; requests are in `CatalogService.Api/CatalogService.Api.http`.
+The connection string is `ConnectionStrings:Catalog` (the `catalog-sql` container; the password comes from user-secrets). In Development the service creates the database and applies the migrations on start. Details: [docs/en/11-containerized-dependencies.md](../../docs/en/11-containerized-dependencies.md). The API listens on `http://localhost:5090`; requests are in `CatalogService.Api/CatalogService.Api.http`.
 
 | Operation | Request | Success | Errors |
 |-----------|---------|---------|--------|
@@ -85,7 +85,7 @@ var categories = scope.ServiceProvider.GetRequiredService<ICategoryService>();
 var phones = await categories.AddAsync(new CategoryRequest("Phones", ParentId: 1), ct);
 ```
 
-Create or update the database from `src/CatalogService/CatalogService.Infrastructure` (the connection can be overridden with `CATALOG_CONNECTION_STRING`; default is LocalDB):
+In Development the API applies the migrations itself. To create or update the database by hand, run from `src/CatalogService/CatalogService.Infrastructure` (the connection can be overridden with `CATALOG_CONNECTION_STRING`; default is LocalDB):
 
 ```bash
 dotnet ef database update
@@ -96,7 +96,7 @@ A SQL Server database file works as well, put `AttachDbFilename=...` into the co
 
 ## Integration events
 
-Changing a product (name, description, image, category, price or amount) publishes `ProductUpdated` (project `CatalogService.Contracts`) for other services, today the Cart Service. `Product.Update` raises a `ProductChanged` domain event when a value really changes; `CatalogDbContext` turns it into a row of the `OutboxMessages` table in the same transaction as the product (migration `AddOutbox`), the row is published right after the commit and retried by a background relay while the broker is unreachable. `Messaging:Transport` = `AzureServiceBus` sends the events to the `catalog-events` topic; the default `InProcess` keeps the service runnable without a broker. Details: [docs/en/08-catalog-cart-integration.md](../../docs/en/08-catalog-cart-integration.md).
+Changing a product (name, description, image, category, price or amount) publishes `ProductUpdated` (project `CatalogService.Contracts`) for other services, today the Cart Service. `Product.Update` raises a `ProductChanged` domain event when a value really changes; `CatalogDbContext` turns it into a row of the `OutboxMessages` table in the same transaction as the product (migration `AddOutbox`), the row is published right after the commit and retried by a background relay while the broker is unreachable. `Messaging:Transport` = `AzureServiceBus` sends the events to the `catalog-events` topic (set in `appsettings.Development.json`); `InProcess` keeps the service runnable without a broker. Details: [docs/en/08-catalog-cart-integration.md](../../docs/en/08-catalog-cart-integration.md).
 
 ## Testability (NFR)
 

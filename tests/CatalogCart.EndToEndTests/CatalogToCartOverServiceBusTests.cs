@@ -39,14 +39,15 @@ public sealed class ServiceBusFactAttribute : FactAttribute
 /// <summary>The real Cart API listening to the catalog topic through subscription <c>cart-tests</c>.</summary>
 public sealed class CartOverServiceBusFactory : WebApplicationFactory<Program>
 {
-    public const string TopicName = "catalog-events";
+    /// <summary>Not the topic of the running services: their carts would take the events of the tests for real product changes.</summary>
+    public const string TopicName = "catalog-events-tests";
     public const string SubscriptionName = "cart-tests";
 
-    private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"cart-e2e-{Guid.NewGuid():N}.db");
+    private readonly TempDatabase _database = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseSetting("ConnectionStrings:Cart", $"Filename={_databasePath}");
+        builder.UseSetting("ConnectionStrings:Cart", _database.ConnectionString);
         builder.UseSetting("Messaging:Transport", "AzureServiceBus");
         builder.UseSetting("Messaging:AzureServiceBus:ConnectionString", ServiceBusFactAttribute.ConnectionString);
         builder.UseSetting("Messaging:AzureServiceBus:TopicName", TopicName);
@@ -66,18 +67,7 @@ public sealed class CartOverServiceBusFactory : WebApplicationFactory<Program>
     public override async ValueTask DisposeAsync()
     {
         await base.DisposeAsync();
-        foreach (var file in new[] { _databasePath, Path.ChangeExtension(_databasePath, null) + "-log.db" })
-        {
-            try
-            {
-                File.Delete(file);
-            }
-            catch (IOException)
-            {
-                // A temp file left behind is harmless.
-            }
-        }
-
+        _database.Dispose();
         GC.SuppressFinalize(this);
     }
 }

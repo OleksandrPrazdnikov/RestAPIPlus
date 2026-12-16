@@ -3,10 +3,11 @@ using CartService.Application.Abstractions;
 using CartService.Domain.Entities;
 using CartService.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using RestAPIPlus.Tests;
 
 namespace CartService.IntegrationTests;
 
-/// <summary>The LiteDB repository and the service on top of it, composed through DI as a host would.</summary>
+/// <summary>The MongoDB repository and the service on top of it, composed through DI as a host would.</summary>
 public sealed class CartRepositoryTests : IDisposable
 {
     private static readonly CancellationToken Ct = CancellationToken.None;
