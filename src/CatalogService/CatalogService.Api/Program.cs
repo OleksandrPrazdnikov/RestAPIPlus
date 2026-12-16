@@ -37,6 +37,13 @@ builder.Services
 #pragma warning restore AV0031
 
 var app = builder.Build();
+
+// A fresh SQL Server container has no database yet. Development only: elsewhere migrations are a deployment step.
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    await app.Services.MigrateCatalogDatabaseAsync();
+}
+
 app.UseServiceApi();
 
 await app.RunAsync();

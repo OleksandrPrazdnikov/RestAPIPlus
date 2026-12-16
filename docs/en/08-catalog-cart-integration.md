@@ -1,6 +1,6 @@
 # 8. Catalog → Cart integration through Azure Service Bus
 
-When a user or an external system changes a product in the **Catalog Service** (name, price, image, ...), every cart in the **Cart Service** that holds the product must show the new values. The two services are separate applications with separate databases (SQL Server and LiteDB), so they talk only through the message broker chosen in [6. Message broker](06-messaging.md): **Azure Service Bus**.
+When a user or an external system changes a product in the **Catalog Service** (name, price, image, ...), every cart in the **Cart Service** that holds the product must show the new values. The two services are separate applications with separate databases (SQL Server and MongoDB), so they talk only through the message broker chosen in [6. Message broker](06-messaging.md): **Azure Service Bus**.
 
 ```
 Catalog Service                                   Azure Service Bus                       Cart Service
@@ -9,7 +9,7 @@ PUT /api/v1/products/7                            topic catalog-events          
   SaveChanges     ── Products + OutboxMessages ──►  ├─ subscription cart-service ───────►    ProductChangeHandler
                      in ONE transaction             │   MaxDeliveryCount 5, DLQ              UpdateCartsWithItemAsync
   after commit    ── OutboxDispatcher publishes ──► │                                        (all carts with item 7 +
-  every 2 s       ── OutboxRelayService retries     └─ subscription cart-tests (E2E tests)    the product version, atomically)
+  every 2 s       ── OutboxRelayService retries                                              the product version, atomically)
 ```
 
 ## The pieces
@@ -52,7 +52,7 @@ Each step of the way covers one kind of failure.
 
 ### Idempotency and order on the cart side
 
-The Cart Service keeps, next to the carts, the last catalog version it applied per product (`catalog_product_versions` collection). `UpdateCartsWithItemAsync` does, in **one LiteDB transaction**:
+The Cart Service keeps, next to the carts, the last catalog version it applied per product (`catalog_product_versions` collection). `UpdateCartsWithItemAsync` does, in **one MongoDB transaction**:
 
 1. read the applied version of the product; when the incoming version is not newer, stop (duplicate or late event);
 2. find every cart holding the product (multikey index on `Items[*].ItemId`) and replace name, price and image of that line, keeping the quantity;
@@ -90,33 +90,26 @@ Cart (`src/CartService/CartService.Api/appsettings.json`):
 }
 ```
 
-With `InProcess` (default) both services run without a broker: the catalog stores and "publishes" its events inside its own process, where nobody listens, and the cart receives nothing. `AzureServiceBus` switches both to the broker; the connection string goes to user-secrets or an environment variable, never to git (in Azure: `FullyQualifiedNamespace` and managed identity, as in [6. Message broker](06-messaging.md#moving-to-azure)).
+These are the base settings; `appsettings.Development.json` of both services sets `Transport` to `AzureServiceBus`, so locally they use the emulator.
+
+With `InProcess` both services run without a broker: the catalog stores and "publishes" its events inside its own process, where nobody listens, and the cart receives nothing. `AzureServiceBus` switches both to the broker; the connection string goes to user-secrets or an environment variable, never to git (in Azure: `FullyQualifiedNamespace` and managed identity, as in [6. Message broker](06-messaging.md#moving-to-azure)).
 
 ## Running it locally
 
-1. Start the Service Bus emulator (see [6. Message broker](06-messaging.md#running-locally-with-the-emulator)). [`Config.json`](../../deploy/servicebus-emulator/Config.json) now also creates topic `catalog-events` with subscriptions `cart-service` and `cart-tests`; restart the emulator container if it was already running.
-2. Create the outbox table in the catalog database:
+1. Start the containers: SQL Server, MongoDB, the Service Bus emulator and Keycloak. The script also puts the connection strings into the user-secrets of both services (details: [11. Containerized dependencies](11-containerized-dependencies.md)). The emulator creates topic `catalog-events` with subscription `cart-service` from [`Config.json`](../../deploy/servicebus-emulator/Config.json); recreate its container after changing that file.
 
    ```powershell
-   dotnet ef database update --project src/CatalogService/CatalogService.Infrastructure
+   ./scripts/start-dependencies.ps1
    ```
 
-3. Put the emulator connection string into the user-secrets of both services:
+2. Run both services (catalog on port 5090, cart on 5100). The catalog creates its database, with the outbox table, on start:
 
    ```powershell
-   $sb = "Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
-   dotnet user-secrets set "Messaging:AzureServiceBus:ConnectionString" $sb --project src/CatalogService/CatalogService.Api
-   dotnet user-secrets set "Messaging:AzureServiceBus:ConnectionString" $sb --project src/CartService/CartService.Api
+   dotnet run --project src/CatalogService/CatalogService.Api
+   dotnet run --project src/CartService/CartService.Api
    ```
 
-4. Run both with the `http-servicebus` launch profile (catalog on port 5090, cart on 5100):
-
-   ```powershell
-   dotnet run --project src/CatalogService/CatalogService.Api --launch-profile http-servicebus
-   dotnet run --project src/CartService/CartService.Api --launch-profile http-servicebus
-   ```
-
-5. Add product 7 to a cart (`POST http://localhost:5100/api/v1/carts/alice/items`), change it in the catalog (`PUT http://localhost:5090/api/v1/products/7`), and read the cart again: it shows the new name and price. The catalog log shows `Published ProductUpdated …`, the cart log `Product 7 version N applied to 1 cart(s)`.
+3. Add product 7 to a cart (`POST http://localhost:5100/api/v1/carts/alice/items`), change it in the catalog (`PUT http://localhost:5090/api/v1/products/7`), and read the cart again: it shows the new name and price. The catalog log shows `Published ProductUpdated …`, the cart log `Product 7 version N applied to 1 cart(s)`.
 
 ## Tests
 
@@ -126,7 +119,7 @@ With `InProcess` (default) both services run without a broker: the catalog store
 | `CatalogService.IntegrationTests` `CatalogOutboxTests` | product and event in one SQL Server transaction; published right after the commit; nothing on a lost concurrency conflict; kept and retried while the broker is down; order kept after an outage; poisoned after `MaxAttempts` without blocking later events | no (recording bus) |
 | `CatalogService.IntegrationTests` `CatalogApiPublishingTests` | `PUT` through the real API publishes before the response; during an outage the `PUT` succeeds and the background relay publishes once the broker is back | no |
 | `CartService.UnitTests` `CartUpdateItemTests`, `ProductChangeHandlerTests` | the line gets new data and keeps its quantity; every cart with the product is updated, others are not; duplicates and late versions are skipped; invalid data changes nothing | no |
-| `CartService.IntegrationTests` `ProductChangeRepositoryTests`, `ProductUpdatedListenerTests` | the LiteDB step is atomic (rollback of all carts and of the version), the version survives a restart, the listener registered in the Cart API changes what `GET /carts` returns | no |
+| `CartService.IntegrationTests` `ProductChangeRepositoryTests`, `ProductUpdatedListenerTests` | the MongoDB step is atomic (rollback of all carts and of the version), the version survives a restart, the listener registered in the Cart API changes what `GET /carts` returns | no |
 | `Shop.Messaging.Tests` `PublishAndConsumeTests` | back-off before abandon, no abandon when the host stops during the back-off, back-off growth | no |
 | `CatalogCart.EndToEndTests` | catalog change → outbox → Service Bus → Cart API → cart updated; several quick changes end in the last one; an event the cart can never apply is retried 5 times with back-off and lands in the dead-letter queue | yes, skipped unless `SHOP_SERVICEBUS_CONNECTION_STRING` is set |
 
@@ -135,7 +128,7 @@ $env:SHOP_SERVICEBUS_CONNECTION_STRING = "Endpoint=sb://localhost;SharedAccessKe
 dotnet test
 ```
 
-The catalog tests need SQL Server LocalDB (or `CATALOG_TEST_SERVER`), as before.
+The catalog tests need SQL Server LocalDB (or `CATALOG_TEST_SERVER`), the cart tests the `cart-mongo` container (or `CART_TEST_SERVER`), see [11. Containerized dependencies](11-containerized-dependencies.md#tests). The end-to-end tests use topic `catalog-events-tests` with subscription `cart-tests`, so a running Cart Service does not receive their events.
 
 ## Not done yet
 

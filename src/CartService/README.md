@@ -4,7 +4,7 @@ Same Clean Architecture as the Catalog Service, one assembly per layer. Dependen
 
 ```
 CartService.Api                REST host: controllers, contracts; versioning and OpenAPI come from ApiCommon
-CartService.Infrastructure     LiteDB repository
+CartService.Infrastructure     MongoDB repository
         |  references
 CartService.Application        use cases (ICartService), ICartRepository (port)
         |  references
@@ -14,10 +14,11 @@ CartService.Domain             Cart, CartItem and their invariants
 ## Running
 
 ```bash
-dotnet run --project src/CartService/CartService.Api --launch-profile http   # http://localhost:5100
+./scripts/start-dependencies.ps1                       # MongoDB, broker and Keycloak in containers (PowerShell 7)
+dotnet run --project src/CartService/CartService.Api   # http://localhost:5100
 ```
 
-The cart store is a LiteDB file, `ConnectionStrings:Cart` (default `Filename=cart.db`, created in the working directory on first write). No database server is needed. The collation is binary, so cart keys are case sensitive and are kept exactly as sent.
+The cart store is MongoDB, `ConnectionStrings:Cart` (default: database `CartService` in the `cart-mongo` container, created on first write). The server has to be a replica set, one node is enough. Cart keys are case sensitive and are kept exactly as sent. Details: [docs/en/11-containerized-dependencies.md](../../docs/en/11-containerized-dependencies.md).
 
 Requests: [CartService.Api/CartService.Api.http](CartService.Api/CartService.Api.http). Interactive documentation: `http://localhost:5100/scalar`.
 
@@ -55,14 +56,14 @@ A new version is a new `[ApiVersion]` on the controller plus `[MapToApiVersion]`
 
 | To change... | Touch only... |
 |--------------|---------------|
-| Storage (Redis, MongoDB, SQL) | A new `ICartRepository` implementation and the registration in `CartService.Infrastructure` |
+| Storage (Redis, SQL) | A new `ICartRepository` implementation and the registration in `CartService.Infrastructure` |
 | Cart rules (limits, pricing) | `CartService.Domain` (`Rules`, `Cart`, `CartItem`) |
 | A new use case | `ICartService` and its implementation; a new action in the controller |
 | Cross-cutting behaviour (logging, caching, auth) | Decorators over `ICartService` or `ICartRepository`, registered in DI, or ASP.NET Core middleware in `CartService.Api` |
 
 ## Catalog changes
 
-The service listens to `ProductUpdated` events of the Catalog Service (subscription `cart-service` of the `catalog-events` topic, `Messaging:Transport` = `AzureServiceBus`). Every cart that holds the product gets its new name, price and image; the quantity stays. The last applied product version is stored with the carts in one LiteDB transaction, so a duplicate or late event changes nothing. A failing message is retried with back-off and dead-lettered after 5 deliveries. Details: [docs/en/08-catalog-cart-integration.md](../../docs/en/08-catalog-cart-integration.md).
+The service listens to `ProductUpdated` events of the Catalog Service (subscription `cart-service` of the `catalog-events` topic, `Messaging:Transport` = `AzureServiceBus`). Every cart that holds the product gets its new name, price and image; the quantity stays. The last applied product version is stored with the carts in one MongoDB transaction, so a duplicate or late event changes nothing. A failing message is retried with back-off and dead-lettered after 5 deliveries. Details: [docs/en/08-catalog-cart-integration.md](../../docs/en/08-catalog-cart-integration.md).
 
 ## Testability
 
@@ -72,10 +73,10 @@ dotnet test tests/CartService.IntegrationTests
 ```
 
 * **Unit tests** (no I/O, milliseconds): domain invariants and merge rules (`Cart`, `CartItem`) and the use cases against in-memory fakes of `ICartRepository` and `ICatalogClient`, which works because the Application layer owns those interfaces.
-* **Integration tests** use a real LiteDB file in the temp folder: the repository round trip (decimal, URL, key case, persistence across reopening), 200 concurrent updates of one cart, the service on top of it, the catalog integration against a stubbed Catalog Service (forged price replaced, unknown product, catalog down), and the whole HTTP API in memory through `WebApplicationFactory`: status codes, problem details, v1 against v2, the shared store and the OpenAPI documents including the text taken from the XML comments.
+* **Integration tests** use a real MongoDB, the `cart-mongo` container or the server in `CART_TEST_SERVER`, with a database per test: the repository round trip (decimal, URL, key case, persistence across reconnecting), 200 concurrent updates of one cart, the service on top of it, the catalog integration against a stubbed Catalog Service (forged price replaced, unknown product, catalog down), and the whole HTTP API in memory through `WebApplicationFactory`: status codes, problem details, v1 against v2, the shared store and the OpenAPI documents including the text taken from the XML comments.
 
 ## Known limits
 
-* The atomic update is a process-wide lock around the LiteDB read-modify-write. That is correct because LiteDB is an embedded database owned by one service instance; scaling out needs another `ICartRepository` that does its own compare-and-swap (for example Redis `WATCH`, or a version column).
+* The atomic update is a compare-and-swap on the `Revision` of the cart document, so several instances can share the database. Many writers of the same cart retry until they win; there is no fairness between them.
 * The catalog is called synchronously on every add, with a 5 second timeout and no retries or caching. Add a resilience handler or a short-lived cache if the catalog becomes a bottleneck.
 * There is no authentication; the key is the only thing that identifies a cart.

@@ -5,6 +5,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <!-- Raises the vulnerable Microsoft.Bcl.Cryptography 10.0.2 that JwtBearer brings in transitively (GHSA-jhxf-6qff-p2jg). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Modules\Shop.Catalog\Shop.Catalog.csproj" />

@@ -11,7 +11,9 @@ namespace CatalogService.IntegrationTests.Api;
 public sealed class CatalogApiFactory(string connectionString) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-        builder.UseSetting("ConnectionStrings:Catalog", connectionString).UseTestJwt();
+        builder.UseSetting("ConnectionStrings:Catalog", connectionString)
+            .UseSetting("Messaging:Transport", "InProcess")
+            .UseTestJwt();
 
     protected override void ConfigureClient(HttpClient client)
     {

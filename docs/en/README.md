@@ -29,6 +29,7 @@ The proposal is one back end split into modules that own their data, a single id
 8. [Catalog → Cart integration](08-catalog-cart-integration.md): a product change in the Catalog Service updates the carts through Service Bus, with guaranteed delivery, retries, dead-lettering and idempotent handling.
 9. [Identity management: Keycloak](09-identity.md): the Manager and StoreCustomer roles with Read/Create/Update/Delete permissions, issuing, validating, refreshing and revoking tokens.
 10. [Authorization in the Catalog and Cart services](10-authorization.md): one Keycloak token accepted by both services, changes in the catalog for the Manager only, carts for both roles, a middleware that logs the token's claims.
+11. [Containerized dependencies](11-containerized-dependencies.md): SQL Server, MongoDB, the Service Bus emulator and Keycloak for the Catalog and Cart services in one compose file, how the services are configured for them.
 
 ## Diagrams
 

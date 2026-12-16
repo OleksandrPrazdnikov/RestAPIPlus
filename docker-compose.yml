@@ -1,17 +1,67 @@
-# Local Azure Service Bus for development: the official emulator plus the SQL Server it stores messages in.
-# No Azure subscription is needed. Usage (see docs/en/06-messaging.md):
+# External dependencies of the services, all from pre-built images (see docs/en/11-containerized-dependencies.md):
+#   catalog-sql          SQL Server  - database of the Catalog Service             127.0.0.1:1433
+#   cart-mongo           MongoDB     - database of the Cart Service                127.0.0.1:27017
+#   servicebus-emulator  Azure Service Bus emulator - broker between the services  localhost:5672, health: http://localhost:5300/health
+#   servicebus-sql       SQL Server  - storage of the emulator, not published
+#   keycloak             Keycloak    - identity provider (access tokens)           http://localhost:8180
+#
+# Usage: ./scripts/start-dependencies.ps1   starts everything and gives the services their connection strings, or by hand:
 #   cp .env.example .env        # then set MSSQL_SA_PASSWORD
-#   docker compose up -d        # or: podman compose up -d
-# AMQP endpoint: localhost:5672, health check: http://localhost:5300/health
-# Keycloak (identity provider, task5): docker compose up -d keycloak -> http://localhost:8180, see docs/en/09-identity.md
+#   docker compose up -d --wait # or: podman compose up -d --wait
+#   docker compose down         # add -v to delete the data of the Catalog and Cart databases too
 name: restapiplus
 
+x-sqlserver: &sqlserver
+  image: mcr.microsoft.com/mssql/server:2022-latest
+  environment:
+    ACCEPT_EULA: ${ACCEPT_EULA:-Y}
+    MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env (copy .env.example)}
+    MSSQL_PID: Developer
+    MSSQL_MEMORY_LIMIT_MB: "2048"
+  healthcheck:
+    test: ["CMD-SHELL", '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -b -Q "SELECT 1"']
+    interval: 10s
+    timeout: 5s
+    retries: 20
+    start_period: 20s
+
 services:
+  # The Catalog Service creates its schema here on start (Database:MigrateOnStartup in Development).
+  catalog-sql:
+    <<: *sqlserver
+    ports:
+      - "127.0.0.1:1433:1433"
+    volumes:
+      - catalog-sql-data:/var/opt/mssql
+
+  # A replica set of one node, because MongoDB supports transactions only on a replica set. The health check initiates it
+  # on the first start and passes once the node is primary. No authentication: local development only, published on loopback.
+  cart-mongo:
+    image: docker.io/library/mongo:8.0
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - cart-mongo-data:/data/db
+      - cart-mongo-config:/data/configdb
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - |
+          try { rs.status() } catch { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }) }
+          if (!db.hello().isWritablePrimary) { quit(1) }
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 10s
+
   servicebus-emulator:
     image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
-    container_name: servicebus-emulator
     volumes:
-      # Topic and subscriptions the Shop API uses; the emulator creates them on start.
+      # Topics and subscriptions of the Shop API, Catalog and Cart; the emulator creates them on start.
       - ./deploy/servicebus-emulator/Config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
     ports:
       - "5672:5672"
@@ -21,21 +71,18 @@ services:
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env (copy .env.example)}
       ACCEPT_EULA: ${ACCEPT_EULA:-Y}
       SQL_WAIT_INTERVAL: ${SQL_WAIT_INTERVAL:-15}
+    # The image has no shell, so there is no health check: ask http://localhost:5300/health from the host.
     depends_on:
-      - servicebus-sql
+      servicebus-sql:
+        condition: service_healthy
 
   servicebus-sql:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: servicebus-sql
-    environment:
-      ACCEPT_EULA: ${ACCEPT_EULA:-Y}
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env (copy .env.example)}
+    <<: *sqlserver
 
-  # Identity provider for local development: realm "restapiplus" with the Manager and StoreCustomer roles,
-  # their permissions, the clients and two test users is imported from deploy/keycloak on start.
+  # Realm "restapiplus" with the Manager and StoreCustomer roles, their permissions, the clients and two test users
+  # is imported from deploy/keycloak on start.
   keycloak:
     image: quay.io/keycloak/keycloak:26.4
-    container_name: restapiplus-keycloak
     command: ["start-dev", "--import-realm"]
     ports:
       - "8180:8080"
@@ -45,3 +92,23 @@ services:
       KC_HEALTH_ENABLED: "true"
     volumes:
       - ./deploy/keycloak/restapiplus-realm.json:/opt/keycloak/data/import/restapiplus-realm.json:ro
+    healthcheck:
+      # The image has bash but no curl.
+      test:
+        - CMD
+        - bash
+        - -c
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/9000
+          printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3
+          read -r _ status _ <&3
+          [ "$$status" = 200 ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+volumes:
+  catalog-sql-data:
+  cart-mongo-data:
+  cart-mongo-config:

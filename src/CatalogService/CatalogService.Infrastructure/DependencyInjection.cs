@@ -37,6 +37,19 @@ public static class DependencyInjection
         return services;
     }
 
+    /// <summary>Creates the database when it does not exist and applies the pending migrations.</summary>
+    public static async Task MigrateCatalogDatabaseAsync(this IServiceProvider services, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        var scope = services.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            var context = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+            await context.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>
     /// Publishes catalog changes (<see cref="ProductUpdated"/>) to other services through a transactional outbox:
     /// the event is stored with the product, published right after the commit and retried by a background relay.

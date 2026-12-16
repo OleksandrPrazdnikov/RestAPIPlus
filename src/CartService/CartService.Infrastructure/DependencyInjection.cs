@@ -3,9 +3,9 @@ using CartService.Infrastructure.Catalog;
 using CartService.Infrastructure.Messaging;
 using CartService.Infrastructure.Persistence;
 using CatalogService.Contracts;
-using LiteDB;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MongoDB.Driver;
 using Shop.BuildingBlocks;
 using Shop.Messaging.AzureServiceBus;
 
@@ -14,11 +14,12 @@ namespace CartService.Infrastructure;
 public static class DependencyInjection
 {
     /// <summary>
-    /// Registers the LiteDB backed repository. <paramref name="connectionString"/> is a LiteDB connection string,
-    /// e.g. <c>Filename=cart.db</c>. The database is opened on first use and lives as long as the container.
+    /// Registers the MongoDB backed repository. <paramref name="connectionString"/> is a MongoDB connection string that
+    /// names the database, e.g. <c>mongodb://127.0.0.1:27017/CartService?directConnection=true</c>. The server has to be a
+    /// replica set (one node is enough), because catalog changes use a transaction. It is contacted on first use.
     /// </summary>
     /// <param name="services">The service collection.</param>
-    /// <param name="connectionString">LiteDB connection string.</param>
+    /// <param name="connectionString">MongoDB connection string with a database name.</param>
     /// <param name="catalogBaseUrl">
     /// Base address of the Catalog Service. When given, items are checked against the catalog and take their
     /// name, price and image from it; when <see langword="null"/>, the cart trusts what the client sends.
@@ -33,10 +34,15 @@ public static class DependencyInjection
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
-        // Keys identify carts exactly as given: LiteDB compares strings ignoring case unless told otherwise.
-        // The collation is fixed when the database file is created.
-        services.AddSingleton<ILiteDatabase>(_ => new LiteDatabase(
-            new ConnectionString(connectionString) { Collation = Collation.Binary }));
+        var url = MongoUrl.Create(connectionString);
+        if (string.IsNullOrEmpty(url.DatabaseName))
+        {
+            throw new ArgumentException("The connection string has to name the database, e.g. mongodb://127.0.0.1:27017/CartService.", nameof(connectionString));
+        }
+
+        // The client pools its connections, so there is one per process.
+        services.AddSingleton<IMongoClient>(_ => new MongoClient(url));
+        services.AddSingleton(provider => provider.GetRequiredService<IMongoClient>().GetDatabase(url.DatabaseName));
         services.AddSingleton<ICartRepository, CartRepository>();
 
         if (catalogBaseUrl is not null)

@@ -8,16 +8,6 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       }
-    },
-    "http-servicebus": {
-      "commandName": "Project",
-      "launchBrowser": true,
-      "launchUrl": "scalar",
-      "applicationUrl": "http://localhost:5100",
-      "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development",
-        "Messaging__Transport": "AzureServiceBus"
-      }
     }
   }
 }

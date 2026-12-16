@@ -65,7 +65,7 @@ The standard Keycloak claims `realm_access.roles` and `resource_access.catalog-a
 docker compose up -d keycloak        # or: podman compose up -d keycloak
 ```
 
-Without compose (for example Podman on Windows, where `podman compose` can't reach the engine), from the repository root:
+Without compose, from the repository root:
 
 ```powershell
 podman run -d --name restapiplus-keycloak -p 8180:8080 `

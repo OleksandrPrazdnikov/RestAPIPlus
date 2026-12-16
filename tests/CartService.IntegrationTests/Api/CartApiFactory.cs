@@ -5,7 +5,7 @@ using RestAPIPlus.Tests;
 namespace CartService.IntegrationTests.Api;
 
 /// <summary>
-/// Hosts the real API in memory on top of a throw-away LiteDB file.
+/// Hosts the real API in memory on top of a throw-away MongoDB database.
 /// Its clients carry a StoreCustomer token unless a test sets another one (<see cref="TestJwt"/>).
 /// </summary>
 public sealed class CartApiFactory : WebApplicationFactory<Program>
@@ -13,7 +13,9 @@ public sealed class CartApiFactory : WebApplicationFactory<Program>
     private readonly TempDatabase _database = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-        builder.UseSetting("ConnectionStrings:Cart", _database.ConnectionString).UseTestJwt();
+        builder.UseSetting("ConnectionStrings:Cart", _database.ConnectionString)
+            .UseSetting("Messaging:Transport", "InProcess")
+            .UseTestJwt();
 
     protected override void ConfigureClient(HttpClient client)
     {

@@ -3,7 +3,7 @@
     <RootNamespace>CartService.Infrastructure</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="LiteDB" />
+    <PackageReference Include="MongoDB.Driver" />
     <PackageReference Include="Microsoft.Extensions.Http" />
     <ProjectReference Include="..\CartService.Application\CartService.Application.csproj" />
     <!-- The published contract of the Catalog Service and the broker client; nothing else of the catalog. -->

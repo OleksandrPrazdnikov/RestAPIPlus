@@ -2,10 +2,11 @@ using CartService.Application.Abstractions;
 using CartService.Domain.Entities;
 using CartService.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using RestAPIPlus.Tests;
 
 namespace CartService.IntegrationTests.Messaging;
 
-/// <summary>The atomic, idempotent "update every cart that holds a product" step against a real LiteDB file.</summary>
+/// <summary>The atomic, idempotent "update every cart that holds a product" step against a real MongoDB.</summary>
 public sealed class ProductChangeRepositoryTests : IDisposable
 {
     private static readonly CancellationToken Ct = CancellationToken.None;
