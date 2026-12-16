@@ -1,14 +1,18 @@
-# External dependencies of the services, all from pre-built images (see docs/en/11-containerized-dependencies.md):
+# The Catalog and Cart services with everything they need (see docs/en/12-containerized-services.md):
+#   catalog-service      built from src/CatalogService                             http://localhost:5090/scalar
+#   cart-service         built from src/CartService                                http://localhost:5100/scalar
+# and their external dependencies, from pre-built images (see docs/en/11-containerized-dependencies.md):
 #   catalog-sql          SQL Server  - database of the Catalog Service             127.0.0.1:1433
 #   cart-mongo           MongoDB     - database of the Cart Service                127.0.0.1:27017
 #   servicebus-emulator  Azure Service Bus emulator - broker between the services  localhost:5672, health: http://localhost:5300/health
 #   servicebus-sql       SQL Server  - storage of the emulator, not published
 #   keycloak             Keycloak    - identity provider (access tokens)           http://localhost:8180
 #
-# Usage: ./scripts/start-dependencies.ps1   starts everything and gives the services their connection strings, or by hand:
-#   cp .env.example .env        # then set MSSQL_SA_PASSWORD
-#   docker compose up -d --wait # or: podman compose up -d --wait
-#   docker compose down         # add -v to delete the data of the Catalog and Cart databases too
+# Usage:
+#   cp .env.example .env                  # then set MSSQL_SA_PASSWORD
+#   docker compose up -d --build --wait   # or: podman compose up -d --build --wait
+#   docker compose down                   # add -v to delete the data of the Catalog and Cart databases too
+# Only the dependencies, to run the services with "dotnet run" or from the IDE: ./scripts/start-dependencies.ps1
 name: restapiplus
 
 x-sqlserver: &sqlserver
@@ -25,7 +29,79 @@ x-sqlserver: &sqlserver
     retries: 20
     start_period: 20s
 
+# Settings both services share. Containers reach each other by service name and container port, never by localhost.
+x-service-environment: &service-environment
+  ASPNETCORE_ENVIRONMENT: Development
+  Messaging__Transport: AzureServiceBus
+  # The key of the emulator is a fixed public placeholder.
+  Messaging__AzureServiceBus__ConnectionString: "Endpoint=sb://servicebus-emulator;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+  # Where the services get the signing keys. The issuer they expect in a token comes from there too: KC_HOSTNAME of keycloak.
+  Authentication__Authority: http://keycloak:8080/realms/restapiplus
+
+# The .NET runtime image has bash but no curl.
+x-service-healthcheck: &service-healthcheck
+  test:
+    - CMD
+    - bash
+    - -c
+    - |
+      exec 3<>/dev/tcp/127.0.0.1/8080
+      printf 'GET /health HTTP/1.0\r\n\r\n' >&3
+      read -r _ status _ <&3
+      [ "$$status" = 200 ]
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 20s
+
 services:
+  # Creates its database and applies the migrations before it starts to listen, so healthy means the schema is there.
+  catalog-service:
+    image: restapiplus/catalog-service:local
+    build:
+      context: .
+      dockerfile: src/CatalogService/CatalogService.Api/Dockerfile
+    ports:
+      - "5090:8080"
+    environment:
+      <<: *service-environment
+      ConnectionStrings__Catalog: 'Data Source=catalog-sql,1433;Initial Catalog=CatalogService;User ID=sa;Password="${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env (copy .env.example)}";Encrypt=True;TrustServerCertificate=True;'
+      Database__MigrateOnStartup: "true"
+    healthcheck: *service-healthcheck
+    depends_on:
+      catalog-sql:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      # No health check in its image. The outbox keeps the events until the broker answers.
+      servicebus-emulator:
+        condition: service_started
+
+  cart-service:
+    image: restapiplus/cart-service:local
+    build:
+      context: .
+      dockerfile: src/CartService/CartService.Api/Dockerfile
+    ports:
+      - "5100:8080"
+    environment:
+      <<: *service-environment
+      # directConnection: the replica set names its only member localhost:27017, which is right only inside cart-mongo.
+      ConnectionStrings__Cart: mongodb://cart-mongo:27017/CartService?directConnection=true&serverSelectionTimeoutMS=5000
+      # Name, price and image of an item come from the catalog, not from the client.
+      Catalog__BaseUrl: http://catalog-service:8080/
+    healthcheck: *service-healthcheck
+    depends_on:
+      cart-mongo:
+        condition: service_healthy
+      catalog-service:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      # No health check in its image. The listener reconnects until the broker answers.
+      servicebus-emulator:
+        condition: service_started
+
   # The Catalog Service creates its schema here on start (Database:MigrateOnStartup in Development).
   catalog-sql:
     <<: *sqlserver
@@ -90,6 +166,10 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
       KC_HEALTH_ENABLED: "true"
+      # One issuer for everybody: tokens always say http://localhost:8180, also when a container asks keycloak:8080.
+      # Containers still get the addresses of the key and token endpoints under the name they called.
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
     volumes:
       - ./deploy/keycloak/restapiplus-realm.json:/opt/keycloak/data/import/restapiplus-realm.json:ro
     healthcheck:

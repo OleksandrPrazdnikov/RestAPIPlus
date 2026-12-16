@@ -1,6 +1,6 @@
 # 11. Containerized dependencies of the Catalog and Cart services
 
-Everything the two services need from outside runs in containers made from **pre-built images**, described in one file, [`docker-compose.yml`](../../docker-compose.yml). Nothing has to be installed on the machine except Docker or Podman, the .NET SDK and PowerShell 7. The services themselves still run with `dotnet run` or from the IDE.
+Everything the two services need from outside runs in containers made from **pre-built images**, described in one file, [`docker-compose.yml`](../../docker-compose.yml). Nothing has to be installed on the machine except Docker or Podman, the .NET SDK and PowerShell 7. Here the services themselves run with `dotnet run` or from the IDE; the same file can also run them in containers, see [12. The services in containers](12-containerized-services.md).
 
 ## The dependencies
 
@@ -31,9 +31,9 @@ dotnet run --project src/CatalogService/CatalogService.Api   # http://localhost:
 dotnet run --project src/CartService/CartService.Api         # http://localhost:5100/scalar
 ```
 
-The script creates `.env` with a random SQL Server password when there is none, starts the containers, waits until they are ready and puts the connection strings that contain a secret into the user-secrets of the services. It can be run again at any time. The first run also downloads the images.
+The script creates `.env` with a random SQL Server password when there is none, starts the containers of the dependencies (not of the services), waits until they are ready and puts the connection strings that contain a secret into the user-secrets of the services. It can be run again at any time. The first run also downloads the images.
 
-By hand, the same is `docker compose up -d --wait` (or `podman compose up -d --wait`) and these settings:
+By hand, the same is `docker compose up -d --wait catalog-sql cart-mongo servicebus-emulator keycloak` (or `podman compose ...`) and these settings:
 
 | Setting | Service | Where it comes from |
 |---------|---------|---------------------|
@@ -83,4 +83,4 @@ Each test creates a database of its own and drops it afterwards. The end-to-end 
 
 ---
 
-Previous: [10. Authorization](10-authorization.md)
+Previous: [10. Authorization](10-authorization.md) · Next: [12. The services in containers](12-containerized-services.md)

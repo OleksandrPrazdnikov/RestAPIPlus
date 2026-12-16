@@ -118,6 +118,7 @@ public sealed class CatalogAuthorizationTests : IClassFixture<CatalogDatabaseFix
     [Theory]
     [InlineData("/openapi/v1.json")]
     [InlineData("/scalar")]
-    public async Task Documentation_IsOpenWithoutToken(string path) =>
+    [InlineData("/health")]
+    public async Task DocumentationAndHealth_AreOpenWithoutToken(string path) =>
         Assert.Equal(HttpStatusCode.OK, (await _anonymous.GetAsync(Url(path))).StatusCode);
 }
