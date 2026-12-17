@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   1. Creates .env with a random SQL Server password when there is none.
-  2. Runs "docker compose up -d --wait" (or podman) and waits for the Service Bus emulator.
+  2. Runs "docker compose up -d --wait" (or podman) for the dependencies only, not for the services, and waits for the Service Bus emulator.
   3. Stores the connection strings that contain a secret in the user-secrets of both services.
      Everything else is in their appsettings files.
   After that "dotnet run" starts the services against the containers. Safe to run again.
@@ -25,7 +25,8 @@ if (-not (Test-Path $envFile)) {
 }
 
 $engine = if (Get-Command docker -ErrorAction SilentlyContinue) { 'docker' } else { 'podman' }
-& $engine compose --project-directory $root -f (Join-Path $root 'docker-compose.yml') up -d --wait --wait-timeout 300
+& $engine compose --project-directory $root -f (Join-Path $root 'docker-compose.yml') up -d --wait --wait-timeout 300 `
+    catalog-sql cart-mongo servicebus-emulator keycloak
 if ($LASTEXITCODE -ne 0) { throw "$engine compose failed with exit code $LASTEXITCODE" }
 
 Write-Host 'Waiting for the Service Bus emulator (http://localhost:5300/health)'

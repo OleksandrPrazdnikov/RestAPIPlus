@@ -51,7 +51,7 @@ Design decisions worth knowing:
 dotnet run --project src/CatalogService/CatalogService.Api
 ```
 
-The connection string is `ConnectionStrings:Catalog` (the `catalog-sql` container; the password comes from user-secrets). In Development the service creates the database and applies the migrations on start. Details: [docs/en/11-containerized-dependencies.md](../../docs/en/11-containerized-dependencies.md). The API listens on `http://localhost:5090`; requests are in `CatalogService.Api/CatalogService.Api.http`.
+The connection string is `ConnectionStrings:Catalog` (the `catalog-sql` container; the password comes from user-secrets). In Development the service creates the database and applies the migrations on start. Details: [docs/en/11-containerized-dependencies.md](../../docs/en/11-containerized-dependencies.md). To run the service in a container with everything it needs: [docs/en/12-containerized-services.md](../../docs/en/12-containerized-services.md). The API listens on `http://localhost:5090`; requests are in `CatalogService.Api/CatalogService.Api.http`.
 
 | Operation | Request | Success | Errors |
 |-----------|---------|---------|--------|

@@ -18,7 +18,7 @@ CartService.Domain             Cart, CartItem and their invariants
 dotnet run --project src/CartService/CartService.Api   # http://localhost:5100
 ```
 
-The cart store is MongoDB, `ConnectionStrings:Cart` (default: database `CartService` in the `cart-mongo` container, created on first write). The server has to be a replica set, one node is enough. Cart keys are case sensitive and are kept exactly as sent. Details: [docs/en/11-containerized-dependencies.md](../../docs/en/11-containerized-dependencies.md).
+The cart store is MongoDB, `ConnectionStrings:Cart` (default: database `CartService` in the `cart-mongo` container, created on first write). The server has to be a replica set, one node is enough. Cart keys are case sensitive and are kept exactly as sent. Details: [docs/en/11-containerized-dependencies.md](../../docs/en/11-containerized-dependencies.md). To run the service in a container with everything it needs: [docs/en/12-containerized-services.md](../../docs/en/12-containerized-services.md).
 
 Requests: [CartService.Api/CartService.Api.http](CartService.Api/CartService.Api.http). Interactive documentation: `http://localhost:5100/scalar`.
 

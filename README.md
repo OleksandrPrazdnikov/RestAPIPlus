@@ -15,6 +15,7 @@
 8. **Code style и анализаторы (task6, часть 1).** Единые правила оформления кода для всех проектов решения: `.editorconfig` в корне, проверка при сборке и pre-push hook с `dotnet format`. Подробности: раздел [Code style](#code-style) ниже.
 9. **SonarQube (task6, часть 2).** Локальный SonarQube в контейнере, анализ решения через `dotnet-sonarscanner`, исправлены все замечания уровня Major и выше. Подробности: раздел [SonarQube](#sonarqube) ниже.
 10. **Зависимости в контейнерах.** Все внешние зависимости Catalog и Cart запускаются из готовых образов одним [docker-compose.yml](docker-compose.yml): SQL Server (Catalog), MongoDB (Cart, вместо встроенной LiteDB), эмулятор Azure Service Bus, Keycloak. Оба сервиса настроены на эти контейнеры. Подробности: [docs/en/11-containerized-dependencies.md](docs/en/11-containerized-dependencies.md).
+11. **Сервисы в контейнерах.** Тот же [docker-compose.yml](docker-compose.yml) собирает и запускает Catalog и Cart вместе со всеми зависимостями: `docker compose up -d --build --wait` (или `podman compose`), проверка `./scripts/test-compose.ps1`. Подробности: [docs/en/12-containerized-services.md](docs/en/12-containerized-services.md).
 
 ## Структура
 

@@ -1,0 +1,11 @@
+# Build context of the service images: only what the Dockerfiles copy. Everything else, .env with its secrets included, stays out.
+*
+!.editorconfig
+!Directory.Build.props
+!Directory.Packages.props
+!src
+**/bin
+**/obj
+**/App_Data
+**/openapi
+**/*.user

@@ -27,6 +27,7 @@ public static class ServiceApiExtensions
         services.AddControllers()
             .AddJsonOptions(options => options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull);
 
+        services.AddHealthChecks();
         services.AddProblemDetails();
         services.AddSingleton<IExceptionHandler>(sp => new MappedExceptionHandler(sp.GetRequiredService<IProblemDetailsService>(), mapException));
 
@@ -69,9 +70,10 @@ public static class ServiceApiExtensions
     }
 
     /// <summary>
-    /// Maps the controllers, the OpenAPI document of every version (<c>/openapi/v1.json</c>, ...) and the <c>/scalar</c> page.
-    /// Authentication runs before <paramref name="afterAuthentication"/>, authorization after it; the documents and the
-    /// <c>/scalar</c> page are open to anyone, the controllers need a token (see <see cref="ServiceAuthenticationExtensions"/>).
+    /// Maps the controllers, the OpenAPI document of every version (<c>/openapi/v1.json</c>, ...), the <c>/scalar</c> page
+    /// and <c>/health</c>, which answers 200 while the process serves requests (it does not check the dependencies).
+    /// Authentication runs before <paramref name="afterAuthentication"/>, authorization after it; the documents, the
+    /// <c>/scalar</c> page and <c>/health</c> are open to anyone, the controllers need a token (see <see cref="ServiceAuthenticationExtensions"/>).
     /// </summary>
     /// <param name="app">The application.</param>
     /// <param name="afterAuthentication">Middleware that needs the authenticated user, such as logging of the token.</param>
@@ -89,6 +91,7 @@ public static class ServiceApiExtensions
             .ApiVersionDescriptions.Select(d => d.GroupName).ToArray();
         app.MapOpenApi().WithDocumentPerVersion().AllowAnonymous();
         app.MapScalarApiReference(options => options.AddDocuments(documents)).AllowAnonymous();
+        app.MapHealthChecks("/health").AllowAnonymous();
         app.MapControllers();
         return app;
     }
