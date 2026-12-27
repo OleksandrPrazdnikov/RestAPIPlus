@@ -17,6 +17,7 @@
 10. **Зависимости в контейнерах.** Все внешние зависимости Catalog и Cart запускаются из готовых образов одним [docker-compose.yml](docker-compose.yml): SQL Server (Catalog), MongoDB (Cart, вместо встроенной LiteDB), эмулятор Azure Service Bus, Keycloak. Оба сервиса настроены на эти контейнеры. Подробности: [docs/en/11-containerized-dependencies.md](docs/en/11-containerized-dependencies.md).
 11. **Сервисы в контейнерах.** Тот же [docker-compose.yml](docker-compose.yml) собирает и запускает Catalog и Cart вместе со всеми зависимостями: `docker compose up -d --build --wait` (или `podman compose`), проверка `./scripts/test-compose.ps1`. Подробности: [docs/en/12-containerized-services.md](docs/en/12-containerized-services.md).
 12. **API Gateway (Ocelot).** Единая точка входа для клиентов Catalog и Cart: проект [src/ApiGateway](src/ApiGateway) на Ocelot 25 проксирует `/catalog/api/...` и `/cart/api/...`, агрегирует товар и его свойства в `GET /products/{id}/details` и показывает документацию обоих сервисов в одном Swagger UI (MMLib.SwaggerForOcelot). В Catalog добавлен эндпоинт свойств товара, изменение данных разрешено только роли `admin` (JWT Bearer от Keycloak), списки категорий и товаров кэшируются на 1 минуту. Подробности: раздел [API Gateway](#api-gateway) ниже и [docs/en/13-api-gateway.md](docs/en/13-api-gateway.md).
+13. **GraphQL API для Catalog.** Рядом с REST API Catalog Service отвечает на GraphQL-запросы по адресу `/graphql` (Hot Chocolate 16, через шлюз `/catalog/graphql`): списки категорий и товаров (фильтр по категории, пагинация, категория товара как вложенный объект) и мутации добавления, изменения и удаления категорий и товаров с теми же ролями, что в REST. Без 1+N (DataLoader), только выбранные столбцы (проекции), пагинация и фильтр в SQL. Подробности: раздел [GraphQL API](#graphql-api) ниже.
 
 ## Структура
 
@@ -207,6 +208,7 @@ dotnet tool install --global dotnet-sonarscanner
 |-----------------------|-----------|
 | `GET, POST, PUT, PATCH, DELETE /catalog/api/{everything}` | Catalog `/api/{everything}`, например `/catalog/api/v1/products?page=1` |
 | `GET, POST, PUT, PATCH, DELETE /cart/api/{everything}` | Cart `/api/{everything}`, например `/cart/api/v1/carts/{key}` |
+| `GET, POST /catalog/graphql` | Catalog `/graphql`, GraphQL API (см. [GraphQL API](#graphql-api)) |
 | `GET /products/{id}/details` | агрегат: `{"product": {...}, "properties": {...}}`; 404, если товара нет, 401 без токена |
 | `GET /swagger` | Swagger UI: Catalog v1/v2, Cart v1/v2, Gateway (агрегат) |
 | `GET /health` | состояние шлюза |
@@ -338,6 +340,106 @@ requests
 * **Serviceability**: у поддержки есть один ключ для расследования, `X-Trace-Id` из ответа; по нему одним запросом находятся все логи всех сервисов, включая асинхронную обработку в Cart через Service Bus и повторы outbox. Телеметрия включается строкой подключения без изменения кода, OpenTelemetry позволяет сменить APM без переписывания сервисов.
 
 Тесты: `Shop.Messaging.Tests/TraceContextTests` (контекст в сообщении, родитель консьюмера из `traceparent` и `Diagnostic-Id`), `Shop.Tests/OutboxTests.Relay_publishes_in_the_trace_of_the_request_that_wrote_the_event`, `ApiGateway.Tests` (`X-Trace-Id`, продолжение трейса через шлюз).
+
+## GraphQL API
+
+Catalog Service, кроме REST, отдаёт GraphQL API (Hot Chocolate 16.8.3). Код: [src/CatalogService/CatalogService.Api/GraphQL](src/CatalogService/CatalogService.Api/GraphQL).
+
+| Где | Адрес |
+|-----|-------|
+| напрямую (`dotnet run`) | `POST http://localhost:5090/graphql` |
+| через шлюз | `POST http://localhost:5000/catalog/graphql` |
+| в docker-compose | так же, шлюз `:5000` |
+
+В Development `GET /graphql` в браузере открывает Nitro (IDE для запросов, схема, автодополнение); в остальных окружениях он выключен.
+
+### Операции и роли
+
+Те же политики и тот же токен Keycloak, что у REST API Catalog (`aud` = `catalog-api`, роли из claim `roles`):
+
+| Операция | Что делает | Кто может |
+|----------|------------|-----------|
+| `categories(skip, take)` | категории по имени, страница | любой валидный токен (`admin`, `Manager`, `StoreCustomer`) |
+| `products(categoryId, skip, take)` | товары по имени, фильтр по категории, страница; у товара поле `category` | любой валидный токен |
+| `addCategory(input)` | новая категория | только `admin` (политика `AdminOnly`) |
+| `updateCategory(input)` | изменить категорию (`expectedVersion` для оптимистичной блокировки) | только `admin` |
+| `deleteCategory(id, expectedVersion)` | удалить категорию вместе с её товарами (одна транзакция) | только `admin` |
+| `addProduct(input)` | новый товар | только `admin` |
+| `updateProduct(input)` | изменить товар (публикует `ProductUpdated` через outbox, как PUT) | только `admin` |
+| `deleteProduct(id, expectedVersion)` | удалить товар | только `admin` |
+
+Сам эндпоинт `/graphql` пускает запрос без токена, чтобы ответ был GraphQL-ошибкой, а не голым 401; каждое поле схемы требует токен само (`[Authorize]`). Ошибки:
+
+| `extensions.code` | Когда | В REST было бы |
+|-------------------|-------|----------------|
+| `AUTH_NOT_AUTHENTICATED` | нет токена, токен поддельный, просрочен или для другого API | 401 |
+| `AUTH_NOT_AUTHORIZED` | у пользователя нет роли `admin` для мутации | 403 |
+| `VALIDATION_FAILED` | нарушено правило каталога (пустое имя, нет такой категории), отрицательный `skip` | 400 |
+| `HC0051` | `take` больше 100 | 400 |
+| `NOT_FOUND` | категории или товара нет | 404 |
+| `CONFLICT` | например, удаление категории с подкатегориями | 409 |
+| `PRECONDITION_FAILED` | `expectedVersion` не совпал с сохранённой версией | 412 |
+
+Мутации идут через те же `ICategoryService` и `IProductService`, что и контроллеры, поэтому правила, проверка версии и интеграционные события (outbox → Service Bus → Cart) совпадают с REST. После мутации сбрасывается кэш REST-списков (тег `catalog-lists`), как после POST/PUT/DELETE.
+
+### Примеры
+
+```graphql
+# Товары категории 1, вторая страница по 10, с категорией каждого товара
+query {
+  products(categoryId: 1, skip: 10, take: 10) {
+    totalCount
+    pageInfo { hasNextPage hasPreviousPage }
+    items { id name price amount category { id name } }
+  }
+}
+
+query { categories(take: 50) { items { id name parentId } } }
+
+mutation { addCategory(input: { name: "Phones" }) { id name version } }
+
+mutation {
+  addProduct(input: { name: "S10", categoryId: 1, price: 499.99, amount: 5, description: "Samsung" }) {
+    id version category { name }
+  }
+}
+
+mutation {
+  updateProduct(input: { id: 7, name: "S10e", categoryId: 1, price: 449.99, amount: 5, expectedVersion: 0 }) {
+    version
+  }
+}
+
+mutation { deleteProduct(id: 7) }
+mutation { deleteCategory(id: 1) }   # вместе со всеми товарами категории
+```
+
+Из PowerShell через шлюз (пользователь `admin` из realm):
+
+```powershell
+$token = (Invoke-RestMethod -Method Post http://localhost:8180/realms/restapiplus/protocol/openid-connect/token -Body @{
+    grant_type = 'password'; client_id = 'shop-client'; username = 'admin'; password = 'Admin123!'; scope = 'openid' }).access_token
+$body = @{ query = '{ products(take: 5) { totalCount items { name category { name } } } }' } | ConvertTo-Json
+Invoke-RestMethod -Method Post http://localhost:5000/catalog/graphql -Headers @{ Authorization = "Bearer $token" } -ContentType application/json -Body $body
+```
+
+### Производительность: работа с БД
+
+* **1+N решён DataLoader'ом.** Поле `Product.category` не читает категорию само: `CategoryByIdDataLoader` (батч `BatchDataLoader<int, CategoryNode>`) собирает `categoryId` всех товаров запроса и загружает их одним `SELECT ... WHERE Id IN (...)`; одна и та же категория грузится один раз за запрос. Список из любого числа товаров с категориями = **2 SQL-запроса** (страница товаров + категории), без `totalCount`.
+* **Проекции.** Запрос строится как `IQueryable` в DTO (`CategoryNode`, `ProductNode`) и сужается `Project(context)` до полей, выбранных клиентом: `{ products { items { name } } }` читает только `Name` (и `CategoryId`, он помечен `IsProjected(true)`, потому что нужен DataLoader'у), без `Description` и прочего. Чтение `AsNoTracking`.
+* **Пагинация и фильтр в БД.** Offset-пагинация `skip`/`take`: `ORDER BY Name, Id OFFSET ... FETCH ...` выполняется в SQL Server, фильтр `categoryId` — это `WHERE`. Берётся на одну строку больше, чтобы узнать `hasNextPage` без подсчёта; `COUNT(*)` выполняется только если клиент запросил `totalCount`. Оба запроса асинхронные: стандартный paging middleware Hot Chocolate считает `totalCount` блокирующим `Count()`, поэтому страница строится в [OffsetPage.cs](src/CatalogService/CatalogService.Api/GraphQL/OffsetPage.cs).
+* **Лимиты.** `take` по умолчанию 20, максимум 100 (как `pageSize` в REST); глубина запроса не больше 6 (`AddMaxExecutionDepthRule`, introspection не считается); анализ стоимости запросов Hot Chocolate включён по умолчанию.
+* **DbContext.** Корневые поля GraphQL выполняются параллельно, поэтому `CatalogDbContext` зарегистрирован через `AddDbContextFactory`: каждое поле и каждый батч DataLoader'а получают свой контекст (`RegisterDbContextFactory`). Репозитории REST по-прежнему получают scoped-контекст.
+
+### Тесты
+
+[tests/CatalogService.IntegrationTests/GraphQL](tests/CatalogService.IntegrationTests/GraphQL), на реальном API (`WebApplicationFactory`) и временной базе SQL Server:
+
+* `CatalogGraphQLTests` — списки, фильтр по категории, пагинация (`skip`/`take`, `pageInfo`, `totalCount`), отказ при `take` > 100 (`HC0051`), все мутации, удаление категории вместе с товарами, коды ошибок, сброс кэша REST-списка после мутации.
+* `CatalogGraphQLAuthorizationTests` — чтение без токена → `AUTH_NOT_AUTHENTICATED`, чтение для каждой роли, все шесть мутаций без токена → `AUTH_NOT_AUTHENTICATED`, от `Manager` и `StoreCustomer` → `AUTH_NOT_AUTHORIZED` и данные не меняются, поддельный токен.
+* `CatalogGraphQLPerformanceTests` — перехватчик EF Core считает SQL-команды: 12 товаров из 4 категорий = 2 запроса (категории одним `IN`), в SELECT только выбранные столбцы и `OFFSET/FETCH`, `COUNT` только при `totalCount`, ни одной блокирующей команды, параллельные корневые поля не делят контекст.
+* `CatalogApiPublishingTests.UpdateProductThroughGraphQL_PublishesProductUpdated_AsThePutDoes` — мутация публикует то же событие, что PUT.
+* `ApiGatewayTests.CatalogGraphQLRoute_PassesTheQueryAndTokenToTheCatalog` — маршрут шлюза.
 
 ## Что намеренно упрощено
 

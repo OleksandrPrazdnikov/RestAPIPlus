@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using CatalogService.IntegrationTests.GraphQL;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -80,6 +81,19 @@ public sealed class CatalogApiPublishingTests : IClassFixture<CatalogDatabaseFix
 
         var published = Assert.Single(_bus.ProductUpdates(id));
         Assert.Equal(("Big mug", 19.99m, categoryId, 1), (published.Name, published.Price, published.CategoryId, published.Version));
+    }
+
+    [Fact]
+    public async Task UpdateProductThroughGraphQL_PublishesProductUpdated_AsThePutDoes()
+    {
+        var (id, categoryId) = await CreateProductAsync();
+
+        await _client.DataAsync(
+            "mutation($id: Int!, $c: Int!) { updateProduct(input: { id: $id, name: \"GraphQL mug\", categoryId: $c, price: 12.5, amount: 3 }) { version } }",
+            new { id, c = categoryId });
+
+        var published = Assert.Single(_bus.ProductUpdates(id));
+        Assert.Equal(("GraphQL mug", 12.5m, categoryId, 1), (published.Name, published.Price, published.CategoryId, published.Version));
     }
 
     [Fact]

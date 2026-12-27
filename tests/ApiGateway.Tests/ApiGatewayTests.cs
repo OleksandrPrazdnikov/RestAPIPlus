@@ -51,6 +51,17 @@ public sealed class ApiGatewayTests : IClassFixture<FakeServices>, IDisposable
     }
 
     [Fact]
+    public async Task CatalogGraphQLRoute_PassesTheQueryAndTokenToTheCatalog()
+    {
+        var response = await _client.PostAsJsonAsync(Url("/catalog/graphql"), new { query = "{ categories { items { name } } }" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = (await response.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Contains("categories", (string)body["data"]!["echo"]!, StringComparison.Ordinal);
+        Assert.Equal("Bearer test-token", _services.LastCatalogAuthorization);
+    }
+
+    [Fact]
     public async Task CartRoute_ReachesTheCart()
     {
         var cart = (await _client.GetFromJsonAsync<JsonObject>(Url("/cart/api/v1/carts/abc")))!;

@@ -22,16 +22,20 @@ public static class DependencyInjection
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
-        services.AddDbContext<CatalogDbContext>((provider, options) =>
-        {
-            options.UseSqlServer(connectionString);
-
-            // Present only when integration events are on (AddCatalogIntegrationEvents).
-            if (provider.GetService<OutboxDispatchInterceptor>() is { } interceptor)
+        // The factory also registers CatalogDbContext itself as a scoped service (repositories, migrations).
+        // The GraphQL API reads through the factory: resolvers that run in parallel each get a context of their own.
+        services.AddDbContextFactory<CatalogDbContext>(
+            (provider, options) =>
             {
-                options.AddInterceptors(interceptor);
-            }
-        });
+                options.UseSqlServer(connectionString);
+
+                // Present only when integration events are on (AddCatalogIntegrationEvents).
+                if (provider.GetService<OutboxDispatchInterceptor>() is { } interceptor)
+                {
+                    options.AddInterceptors(interceptor);
+                }
+            },
+            ServiceLifetime.Scoped);
         services.AddScoped<ICategoryRepository, CategoryRepository>();
         services.AddScoped<IProductRepository, ProductRepository>();
         return services;

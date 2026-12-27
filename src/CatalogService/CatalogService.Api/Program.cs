@@ -1,5 +1,6 @@
 using ApiCommon;
 using CatalogService.Api.Caching;
+using CatalogService.Api.GraphQL;
 using CatalogService.Application;
 using CatalogService.Application.Exceptions;
 using CatalogService.Domain.Exceptions;
@@ -48,6 +49,9 @@ builder.Services
             : "Categories and products of the catalog. Version 2: the list of categories is paginated."));
 #pragma warning restore AV0031
 
+// GraphQL API at /graphql over the same services, policies and database. See README, "GraphQL API".
+builder.Services.AddCatalogGraphQL(builder.Environment);
+
 var app = builder.Build();
 
 // A fresh SQL Server container has no database yet. Development only: elsewhere migrations are a deployment step.
@@ -57,6 +61,7 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 }
 
 app.UseServiceApi(afterAuthorization: pipeline => pipeline.UseOutputCache());
+app.MapCatalogGraphQL();
 
 await app.RunAsync();
 
