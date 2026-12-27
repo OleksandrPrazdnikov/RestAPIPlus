@@ -8,8 +8,8 @@
   (http://localhost:5100) with Catalog__BaseUrl=http://localhost:5090/ (see docs/en/10-authorization.md).
 
   Expected:
-    Catalog  GET                     anonymous 401, customer 200, manager 200
-    Catalog  POST / PUT / DELETE     anonymous 401, customer 403, manager 2xx
+    Catalog  GET                     anonymous 401, customer 200, manager 200, admin 200
+    Catalog  POST / PUT / DELETE     anonymous 401, customer 403, manager 403, admin 2xx
     Cart     every endpoint          anonymous 401, customer 2xx, manager 2xx
   The Cart Service log shows one "Access token for ..." line per request with the claims of the token.
 
@@ -58,18 +58,19 @@ $tokens = [ordered]@{
     anonymous = $null
     customer  = Get-AccessToken 'customer' 'Customer123!'
     manager   = Get-AccessToken 'manager' 'Manager123!'
+    admin     = Get-AccessToken 'admin' 'Admin123!'
 }
 
 Write-Host "`nOne token per user, accepted by both services:" -ForegroundColor Cyan
-foreach ($who in 'customer', 'manager') {
+foreach ($who in 'customer', 'manager', 'admin') {
     $claims = Get-JwtPayload $tokens[$who]
     "{0,-9} aud: {1}; roles: {2}; permissions: {3}" -f $who, (@($claims.aud) -join ', '), ($claims.roles -join ', '), ($claims.permissions -join ', ')
 }
 
-Write-Host "`nCatalog: the manager creates a category and a product" -ForegroundColor Cyan
+Write-Host "`nCatalog: the admin creates a category and a product" -ForegroundColor Cyan
 $suffix = [Guid]::NewGuid().ToString('N').Substring(0, 6)
-$category = Test-Call manager $tokens.manager POST "$CatalogUrl/api/v1/categories" 201 @{ name = "Demo $suffix" }
-$product = Test-Call manager $tokens.manager POST "$CatalogUrl/api/v1/products" 201 @{
+$category = Test-Call admin $tokens.admin POST "$CatalogUrl/api/v1/categories" 201 @{ name = "Demo $suffix" }
+$product = Test-Call admin $tokens.admin POST "$CatalogUrl/api/v1/products" 201 @{
     name = "Demo phone $suffix"; categoryId = $category.id; price = 499.99; amount = 10
 }
 
@@ -80,15 +81,15 @@ foreach ($who in $tokens.Keys) {
     Test-Call $who $tokens[$who] GET "$CatalogUrl/api/v1/products/$($product.id)" $expected | Out-Null
 }
 
-Write-Host "`nCatalog: create, update and delete are for the Manager only" -ForegroundColor Cyan
-foreach ($who in 'anonymous', 'customer') {
+Write-Host "`nCatalog: create, update and delete are for the admin only" -ForegroundColor Cyan
+foreach ($who in 'anonymous', 'customer', 'manager') {
     $expected = if ($who -eq 'anonymous') { 401 } else { 403 }
     Test-Call $who $tokens[$who] POST "$CatalogUrl/api/v1/categories" $expected @{ name = "Not allowed $suffix" } | Out-Null
     Test-Call $who $tokens[$who] PUT "$CatalogUrl/api/v1/products/$($product.id)" $expected @{
         name = 'cheap'; categoryId = $category.id; price = 0.01; amount = 10 } | Out-Null
     Test-Call $who $tokens[$who] DELETE "$CatalogUrl/api/v1/products/$($product.id)" $expected | Out-Null
 }
-Test-Call manager $tokens.manager PUT "$CatalogUrl/api/v1/products/$($product.id)" 200 @{
+Test-Call admin $tokens.admin PUT "$CatalogUrl/api/v1/products/$($product.id)" 200 @{
     name = "Demo phone $suffix"; categoryId = $category.id; price = 449.99; amount = 10 } | Out-Null
 
 Write-Host "`nCart: every endpoint is open to both roles (the cart asks the catalog with the caller's token)" -ForegroundColor Cyan
@@ -103,7 +104,7 @@ foreach ($who in 'customer', 'manager') {
 }
 
 Write-Host "`nClean up" -ForegroundColor Cyan
-Test-Call manager $tokens.manager DELETE "$CatalogUrl/api/v1/categories/$($category.id)" 204 | Out-Null
+Test-Call admin $tokens.admin DELETE "$CatalogUrl/api/v1/categories/$($category.id)" 204 | Out-Null
 
 if ($script:failures -gt 0) { Write-Host "`n$($script:failures) check(s) failed" -ForegroundColor Red; exit 1 }
 Write-Host "`nAll checks passed" -ForegroundColor Green

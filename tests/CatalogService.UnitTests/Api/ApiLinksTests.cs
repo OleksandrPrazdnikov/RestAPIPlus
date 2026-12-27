@@ -25,6 +25,7 @@ public class ApiLinksTests
         Assert.Contains(links, l => l is { Rel: "update", Method: "PUT", Href: "/api/v2/products/5" });
         Assert.Contains(links, l => l is { Rel: "delete", Method: "DELETE", Href: "/api/v2/products/5" });
         Assert.Contains(links, l => l is { Rel: "category", Href: "/api/v2/categories/3" });
+        Assert.Contains(links, l => l is { Rel: "properties", Method: "GET", Href: "/api/v2/products/5/properties" });
     }
 
     [Fact]

@@ -1,5 +1,7 @@
 # 10. Authorization in the Catalog and Cart services
 
+> **Changed in [13. API Gateway](13-api-gateway.md):** creating, changing and deleting in the catalog now need the realm role `admin` (policy `AdminOnly`, user `admin` / `Admin123!`); the `Manager` role alone gets 403. The rest of this page describes task 5 as it was.
+
 Part 1 ([9. Identity management](09-identity.md)) set up Keycloak: the realm `restapiplus`, the roles `Manager` and `StoreCustomer`, and the tokens. This part makes the two services use them.
 
 | Service | Endpoints | Manager | StoreCustomer | No token |

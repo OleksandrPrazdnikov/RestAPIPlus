@@ -6,7 +6,7 @@ namespace CatalogService.IntegrationTests.Api;
 
 /// <summary>
 /// Hosts the real API in memory on top of the throw-away SQL Server database of the fixture.
-/// Its clients carry a Manager token unless a test sets another one (<see cref="TestJwt"/>).
+/// Its clients carry an admin token (roles admin and Manager, as Keycloak issues them) unless a test sets another one (<see cref="TestJwt"/>).
 /// </summary>
 public sealed class CatalogApiFactory(string connectionString) : WebApplicationFactory<Program>
 {
@@ -18,6 +18,6 @@ public sealed class CatalogApiFactory(string connectionString) : WebApplicationF
     protected override void ConfigureClient(HttpClient client)
     {
         base.ConfigureClient(client);
-        client.WithRoles(TestJwt.Manager);
+        client.WithRoles(TestJwt.Admin, TestJwt.Manager);
     }
 }

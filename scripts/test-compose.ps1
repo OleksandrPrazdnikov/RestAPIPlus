@@ -46,7 +46,7 @@ if ($LASTEXITCODE) { exit 1 }
 
 Write-Host "`nCatalog -> Service Bus -> Cart" -ForegroundColor Cyan
 $token = (Invoke-RestMethod -Method Post "$KeycloakUrl/realms/restapiplus/protocol/openid-connect/token" -Body @{
-        grant_type = 'password'; client_id = 'shop-client'; username = 'manager'; password = 'Manager123!'; scope = 'openid'
+        grant_type = 'password'; client_id = 'shop-client'; username = 'admin'; password = 'Admin123!'; scope = 'openid'
     }).access_token
 function Invoke-Api([string]$method, [string]$url, $body = $null) {
     $params = @{ Method = $method; Uri = $url; Headers = @{ Authorization = "Bearer $token" } }

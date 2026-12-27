@@ -1,4 +1,5 @@
 using ApiCommon;
+using CatalogService.Api.Caching;
 using CatalogService.Application;
 using CatalogService.Application.Exceptions;
 using CatalogService.Domain.Exceptions;
@@ -16,7 +17,12 @@ builder.Services.AddCatalogIntegrationEvents(builder.Configuration);
 
 // Access tokens of the Keycloak realm restapiplus: the same issuer for every service, "catalog-api" must be in aud.
 // See docs/en/10-authorization.md.
+// Creating, changing and deleting are for the "admin" role only (policy AdminOnly), see docs/en/13-api-gateway.md.
 builder.Services.AddServiceAuthentication(builder.Configuration);
+
+// Lists of categories and products are cached for a minute; any change of the catalog evicts them.
+builder.Services.AddOutputCache(options => options.AddPolicy(CatalogListCachePolicy.Name, new CatalogListCachePolicy()));
+builder.Services.Configure<Microsoft.AspNetCore.Mvc.MvcOptions>(options => options.Filters.Add<EvictCatalogListsFilter>());
 
 // AddServiceApi has already called AddApiExplorer, the analyzer just cannot see it across the project boundary.
 #pragma warning disable AV0031
@@ -44,7 +50,7 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     await app.Services.MigrateCatalogDatabaseAsync();
 }
 
-app.UseServiceApi();
+app.UseServiceApi(afterAuthorization: pipeline => pipeline.UseOutputCache());
 
 await app.RunAsync();
 

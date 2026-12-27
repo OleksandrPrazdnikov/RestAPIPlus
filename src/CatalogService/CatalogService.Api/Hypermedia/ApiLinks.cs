@@ -37,6 +37,8 @@ public sealed class ApiLinks(int majorVersion)
 
     public string Product(int id) => $"{Root}/products/{id}";
 
+    public string ProductProperties(int id) => $"{Root}/products/{id}/properties";
+
     public Link[] ForRoot() =>
     [
         new("self", Root),
@@ -69,6 +71,7 @@ public sealed class ApiLinks(int majorVersion)
         new("self", Product(product.Id)),
         new("update", Product(product.Id), "PUT"),
         new("delete", Product(product.Id), "DELETE"),
+        new("properties", ProductProperties(product.Id)),
         new("category", Category(product.CategoryId)),
         new("products", Products()),
     ];

@@ -77,7 +77,13 @@ public static class ServiceApiExtensions
     /// </summary>
     /// <param name="app">The application.</param>
     /// <param name="afterAuthentication">Middleware that needs the authenticated user, such as logging of the token.</param>
-    public static WebApplication UseServiceApi(this WebApplication app, Action<IApplicationBuilder>? afterAuthentication = null)
+    /// <param name="afterAuthorization">
+    /// Middleware that may answer instead of the endpoint but only for an allowed caller, such as the output cache.
+    /// </param>
+    public static WebApplication UseServiceApi(
+        this WebApplication app,
+        Action<IApplicationBuilder>? afterAuthentication = null,
+        Action<IApplicationBuilder>? afterAuthorization = null)
     {
         ArgumentNullException.ThrowIfNull(app);
 
@@ -86,6 +92,7 @@ public static class ServiceApiExtensions
         app.UseAuthentication();
         afterAuthentication?.Invoke(app);
         app.UseAuthorization();
+        afterAuthorization?.Invoke(app);
 
         var documents = app.Services.GetRequiredService<Asp.Versioning.ApiExplorer.IApiVersionDescriptionProvider>()
             .ApiVersionDescriptions.Select(d => d.GroupName).ToArray();
