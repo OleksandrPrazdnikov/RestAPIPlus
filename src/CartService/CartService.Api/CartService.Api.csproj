@@ -20,9 +20,15 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <!-- gRPC API next to REST, see README, "gRPC API". The contract and its generated code live in CartService.Grpc.Contracts. -->
+    <PackageReference Include="Grpc.AspNetCore.Server" />
+    <PackageReference Include="Grpc.AspNetCore.Server.Reflection" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\ApiCommon\ApiCommon.csproj" />
     <ProjectReference Include="..\..\Shop.Observability\Shop.Observability.csproj" />
     <ProjectReference Include="..\CartService.Application\CartService.Application.csproj" />
+    <ProjectReference Include="..\CartService.Grpc.Contracts\CartService.Grpc.Contracts.csproj" />
     <ProjectReference Include="..\CartService.Infrastructure\CartService.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

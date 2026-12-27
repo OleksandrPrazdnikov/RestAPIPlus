@@ -1,0 +1,71 @@
+// gRPC contract of the Cart Service. See README, "gRPC API".
+// No imports: the file is self-contained, so BloomRPC, Postman and grpcurl load it without extra import paths.
+syntax = "proto3";
+
+package restapiplus.cart.v1;
+
+option csharp_namespace = "CartService.Grpc.V1";
+
+// Shopping carts. Every call needs an access token of the Keycloak realm restapiplus
+// (metadata "authorization: Bearer <token>") with one of the roles admin, Manager or StoreCustomer.
+service Carts {
+  // Unary: the cart with all its items. NOT_FOUND when there is no cart for the key.
+  rpc GetCartItems (GetCartRequest) returns (CartReply);
+
+  // Server streaming: the items of the cart, one message per item. NOT_FOUND when there is no cart for the key.
+  rpc StreamCartItems (GetCartRequest) returns (stream CartItem);
+
+  // Client streaming: the client sends any number of items, the server adds each one as it arrives and,
+  // once the client completes the stream, answers with the updated cart. Every message must name the same cart
+  // (cart_key may be left empty after the first message).
+  rpc AddItemsClientStream (stream AddItemRequest) returns (CartReply);
+
+  // Bi-directional streaming: for every item the client sends, the server adds it and answers with the updated cart.
+  rpc AddItemsBidiStream (stream AddItemRequest) returns (stream CartReply);
+
+  // Unary, like DELETE /api/v1/carts/{key}/items/{itemId}: removes an item and returns the updated cart.
+  rpc RemoveItem (RemoveItemRequest) returns (CartReply);
+}
+
+message GetCartRequest {
+  // Unique key of the cart, at most 100 characters.
+  string cart_key = 1;
+}
+
+message AddItemRequest {
+  // Unique key of the cart; the cart is created when there is none for the key.
+  string cart_key = 1;
+  CartItem item = 2;
+}
+
+message RemoveItemRequest {
+  string cart_key = 1;
+  int32 item_id = 2;
+}
+
+message CartReply {
+  string cart_key = 1;
+  repeated CartItem items = 2;
+}
+
+// A line of a cart. When the service knows the Catalog Service, name, price and image are taken from the catalog
+// and the values sent by the client are ignored.
+message CartItem {
+  // Identifier of the item in the catalog, positive.
+  int32 id = 1;
+  // Display name, at most 50 characters.
+  string name = 2;
+  // Unit price, not negative, at most two decimal places.
+  DecimalValue price = 3;
+  // Units of the item; when adding, how many units to add (positive).
+  int32 quantity = 4;
+  // Absolute http or https URL of the picture; empty when there is none.
+  string image = 5;
+}
+
+// A decimal number without the rounding of double: value = units + nanos / 1_000_000_000.
+// units and nanos have the same sign. Example: 9.50 is { "units": 9, "nanos": 500000000 }.
+message DecimalValue {
+  int64 units = 1;
+  int32 nanos = 2;
+}

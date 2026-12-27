@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Cart.GrpcClient</RootNamespace>
+    <!-- A console app has no synchronization context, so ConfigureAwait(false) adds nothing. -->
+    <NoWarn>$(NoWarn);CA2007</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Grpc.Net.Client" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The generated client of cart.proto. -->
+    <ProjectReference Include="..\..\src\CartService\CartService.Grpc.Contracts\CartService.Grpc.Contracts.csproj" />
+  </ItemGroup>
+</Project>

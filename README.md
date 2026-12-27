@@ -41,7 +41,10 @@ src/
     CatalogService.Contracts/       интеграционное событие ProductUpdated, единственное, что Cart Service знает о каталоге
     CatalogService.Infrastructure/  DAL: EF Core + SQL Server, репозитории, миграции, outbox и публикация событий
     CatalogService.Api/             REST API (ASP.NET Core, контроллеры, версии v1 и v2, OpenAPI, гипермедиа-ссылки)
-  CartService/           task3, Cart Service, те же слои: Domain, Application, Infrastructure (MongoDB, слушатель ProductUpdated), Api
+  CartService/           task3, Cart Service, те же слои: Domain, Application, Infrastructure (MongoDB, слушатель ProductUpdated), Api (REST и gRPC)
+    CartService.Grpc.Contracts/     cart.proto и сгенерированные по нему базовый класс сервиса и клиент gRPC
+samples/
+  Cart.GrpcClient/       консольный клиент gRPC API корзины: токен из Keycloak и все четыре вида вызовов
 tests/
   ApiGateway.Tests/      тесты шлюза с настоящим ocelot.json перед поддельными сервисами: маршруты, токен, агрегат, Swagger
   Shop.Tests/            юнит-тесты агрегата Order и сквозные тесты API через WebApplicationFactory (в т.ч. через Service Bus, если он доступен)
@@ -49,7 +52,7 @@ tests/
   CatalogService.UnitTests/         юнит-тесты домена, BLL и построения гипермедиа-ссылок (репозитории подменяются через NSubstitute)
   CatalogService.IntegrationTests/  интеграционные тесты DAL, BLL+DAL и HTTP API (WebApplicationFactory) на SQL Server LocalDB
   CartService.UnitTests/            юнит-тесты домена корзины и её use case-ов
-  CartService.IntegrationTests/     интеграционные тесты репозитория MongoDB и HTTP API корзины, v1 и v2
+  CartService.IntegrationTests/     интеграционные тесты репозитория MongoDB, HTTP API корзины (v1 и v2) и gRPC API
   CatalogCart.EndToEndTests/        сквозные тесты Catalog -> Service Bus -> Cart (только с SHOP_SERVICEBUS_CONNECTION_STRING)
 ```
 
@@ -132,6 +135,8 @@ OpenAPI-описание в режиме разработки: `http://localhost
 ./scripts/start-dependencies.ps1                       # зависимости в контейнерах, нужен PowerShell 7
 dotnet run --project src/CartService/CartService.Api   # http://localhost:5100, страница документации /scalar
 ```
+
+Те же операции и потоковые варианты есть в gRPC API на порту `5101`, см. раздел [gRPC API](#grpc-api).
 
 Документы OpenAPI создаются при каждой сборке `CartService.Api` в `src/CartService/CartService.Api/openapi/` (по одному на версию) и отдаются в рантайме как `/openapi/v1.json` и `/openapi/v2.json`.
 
@@ -440,6 +445,144 @@ Invoke-RestMethod -Method Post http://localhost:5000/catalog/graphql -Headers @{
 * `CatalogGraphQLPerformanceTests` — перехватчик EF Core считает SQL-команды: 12 товаров из 4 категорий = 2 запроса (категории одним `IN`), в SELECT только выбранные столбцы и `OFFSET/FETCH`, `COUNT` только при `totalCount`, ни одной блокирующей команды, параллельные корневые поля не делят контекст.
 * `CatalogApiPublishingTests.UpdateProductThroughGraphQL_PublishesProductUpdated_AsThePutDoes` — мутация публикует то же событие, что PUT.
 * `ApiGatewayTests.CatalogGraphQLRoute_PassesTheQueryAndTokenToTheCatalog` — маршрут шлюза.
+
+## gRPC API
+
+Cart Service, кроме REST, отдаёт gRPC API (Grpc.AspNetCore 2.85). Это тонкий адаптер над тем же `ICartService`, что и у контроллера, поэтому правила, проверка товара по каталогу и хранилище (MongoDB) общие: корзину, созданную через gRPC, видно через REST и наоборот.
+
+| Что | Где |
+|-----|-----|
+| контракт | [src/CartService/CartService.Grpc.Contracts/Protos/cart.proto](src/CartService/CartService.Grpc.Contracts/Protos/cart.proto) — пакет `restapiplus.cart.v1`, сервис `Carts`; без `import`, загружается в любой клиент как есть |
+| сервис | [src/CartService/CartService.Api/Grpc](src/CartService/CartService.Api/Grpc): `CartGrpcService`, `GrpcExceptionInterceptor`, `GrpcMapping` |
+| адрес (`dotnet run`) | `http://localhost:5101` — HTTP/2 без TLS (h2c); REST остаётся на `http://localhost:5100` |
+| адрес (docker-compose) | `localhost:5101` → порт `8081` контейнера `cart-service` |
+| пример клиента | [samples/Cart.GrpcClient](samples/Cart.GrpcClient) — консольное приложение, все четыре вида вызовов |
+
+### Вызовы
+
+| RPC | Тип | Запрос → ответ |
+|-----|-----|----------------|
+| `GetCartItems` | unary | `GetCartRequest { cart_key }` → `CartReply { cart_key, items[] }`; `NOT_FOUND`, если корзины нет |
+| `StreamCartItems` | server streaming | `GetCartRequest` → поток `CartItem`, по сообщению на позицию; `NOT_FOUND`, если корзины нет |
+| `AddItemsClientStream` | client streaming | поток `AddItemRequest { cart_key, item }` → один `CartReply` после того, как клиент закрыл поток. Каждая позиция добавляется сразу по получении; все сообщения должны относиться к одной корзине (`cart_key` после первого можно не указывать) |
+| `AddItemsBidiStream` | bi-directional streaming | поток `AddItemRequest` → на каждое сообщение `CartReply` с обновлённой корзиной; сообщения могут относиться к разным корзинам |
+| `RemoveItem` | unary | `RemoveItemRequest { cart_key, item_id }` → `CartReply` (аналог `DELETE .../items/{itemId}`) |
+
+Добавление ведёт себя как `POST /api/v{n}/carts/{key}/items`: корзина создаётся при необходимости, количество одинаковых позиций складывается; если задан `Catalog:BaseUrl`, имя, цена и картинка берутся из каталога. Цена — `DecimalValue { units, nanos }` (`9.50` = `{ "units": 9, "nanos": 500000000 }`), без потерь `double`; пустая строка `image` означает «нет картинки».
+
+Ошибки — статусы gRPC (`GrpcExceptionInterceptor`), как `ProblemDetails` в REST:
+
+| Статус | Когда | В REST |
+|--------|-------|--------|
+| `UNAUTHENTICATED` | нет токена, поддельный, просрочен или выдан для другого API | 401 |
+| `PERMISSION_DENIED` | у пользователя нет ни одной из ролей `admin`, `Manager`, `StoreCustomer` | 403 |
+| `INVALID_ARGUMENT` | нарушено правило корзины (пустое имя, количество ≤ 0, неверная цена или картинка), товара нет в каталоге, пустой client stream, сообщения для разных корзин | 400 |
+| `NOT_FOUND` | корзины или позиции нет | 404 |
+| `UNAVAILABLE` | каталог настроен, но не отвечает | 503 |
+| `CANCELLED` / `DEADLINE_EXCEEDED` | клиент отменил вызов или истёк его deadline | — |
+
+Ошибка в середине потока завершает весь вызов; позиции, добавленные до неё, остаются в корзине (каждое добавление — отдельная операция, как отдельные `POST`).
+
+### Аутентификация и роли
+
+Тот же токен Keycloak и та же политика, что у REST API корзины: `[Authorize(Policy = Policies.ShopUser)]` на `CartGrpcService`, `aud` должен содержать `cart-api`, роли из claim `roles`. Токен передаётся в метаданных вызова: `authorization: Bearer <token>`. `AccessTokenLoggingMiddleware` логирует claims и для gRPC-вызовов. Server reflection (`grpc.reflection.v1alpha`) включён только в Development и открыт без токена: он описывает контракт, но не отдаёт данных.
+
+```powershell
+$token = (Invoke-RestMethod -Method Post http://localhost:8180/realms/restapiplus/protocol/openid-connect/token -Body @{
+    grant_type = 'password'; client_id = 'shop-client'; username = 'customer'; password = 'Customer123!'; scope = 'openid' }).access_token
+$token | Set-Clipboard   # токен живёт 5 минут
+```
+
+### Порты и HTTP/2
+
+gRPC работает только поверх HTTP/2. Без TLS Kestrel не умеет отдавать HTTP/1.1 и HTTP/2 на одном порту (нет ALPN), поэтому у сервиса два endpoint'а в `Kestrel:Endpoints` ([appsettings.json](src/CartService/CartService.Api/appsettings.json)): `Http` — `localhost:5100`, `Http1` (REST, OpenAPI, Scalar, `/health`), и `Grpc` — `localhost:5101`, `Http2`. В контейнере [Dockerfile](src/CartService/CartService.Api/Dockerfile) переопределяет их на `8080` и `8081`, compose публикует `5101:8081`.
+
+Трассировка: gRPC-вызов — это запрос ASP.NET Core, поэтому он попадает в трейсы OpenTelemetry (`Cart.API`) так же, как REST, вместе с обращениями к MongoDB и каталогу.
+
+### Почему не через API Gateway
+
+gRPC идёт напрямую в Cart Service, мимо Ocelot. Ocelot 25 проксирует запросы через `HttpClient` как HTTP/1.1 и не передаёт HTTP/2 trailers, в которых gRPC возвращает `grpc-status`; streaming-вызовы через него не работают. Варианты — YARP (умеет gRPC) или Envoy перед сервисом, но это второй шлюз ради одного сервиса; для учебного стенда порт `5101` проще и честнее. Аутентификация от этого не страдает: сервис сам проверяет токен и роли.
+
+### Пример клиента
+
+```powershell
+dotnet run --project samples/Cart.GrpcClient                                    # http://localhost:5101, пользователь customer
+dotnet run --project samples/Cart.GrpcClient -- http://localhost:5101 manager Manager123!
+```
+
+Клиент получает токен в Keycloak (`shop-client`, password grant; адрес можно сменить переменной `KEYCLOAK_TOKEN_ENDPOINT`) и по очереди вызывает `AddItemsClientStream` (3 позиции, один ответ), `AddItemsBidiStream` (ответ после каждой позиции), `GetCartItems`, `StreamCartItems` и `GetCartItems` несуществующей корзины (`NotFound`). Ctrl+C отменяет текущий вызов, в логе сервиса видно `... was cancelled by the client`.
+
+### Тестирование с BloomRPC
+
+[BloomRPC](https://github.com/bloomrpc/bloomrpc) — GUI-клиент gRPC. Проект заархивирован авторами (последний релиз 1.5.3), но работает; альтернативы ниже.
+
+1. Запустить Cart Service (`dotnet run --project src/CartService/CartService.Api` или docker-compose) и Keycloak.
+2. **Import protos** (кнопка `+` слева) → `src/CartService/CartService.Grpc.Contracts/Protos/cart.proto`. Слева появится сервис `Carts` с пятью методами.
+3. Адрес сервера вверху: `localhost:5101`; режим — без TLS (значок замка не включать), протокол **GRPC** (не WEB).
+4. Внизу во вкладке **Metadata**:
+   ```json
+   { "authorization": "Bearer <вставить токен>" }
+   ```
+   Токен получить командой из раздела «Аутентификация и роли»; он живёт 5 минут, потом `UNAUTHENTICATED` — взять новый.
+5. Запросы (поля как в `.proto`):
+
+   * `GetCartItems` и `StreamCartItems` — нажать ▶:
+     ```json
+     { "cart_key": "alice" }
+     ```
+     У `StreamCartItems` ответы приходят отдельными сообщениями, BloomRPC показывает их списком.
+   * `AddItemsClientStream` — ▶ открывает поток; в редакторе одно сообщение, его отправляет **Push Data**; поменять JSON и снова **Push Data** для следующей позиции; **Commit Stream** закрывает поток, и приходит один `CartReply`:
+     ```json
+     { "cart_key": "alice", "item": { "id": 1, "name": "Mug", "price": { "units": 9, "nanos": 500000000 }, "quantity": 2, "image": "" } }
+     ```
+     ```json
+     { "item": { "id": 2, "name": "Tea", "price": { "units": 4, "nanos": 250000000 }, "quantity": 1 } }
+     ```
+   * `AddItemsBidiStream` — так же: ▶, затем **Push Data** для каждого сообщения; ответ с обновлённой корзиной появляется после каждого push; **Commit Stream** завершает вызов. Остановка (■) до Commit — отмена, в логе сервиса `cancelled by the client`.
+     ```json
+     { "cart_key": "alice", "item": { "id": 3, "name": "Cookies", "price": { "units": 2, "nanos": 990000000 }, "quantity": 3 } }
+     ```
+   * `RemoveItem`:
+     ```json
+     { "cart_key": "alice", "item_id": 1 }
+     ```
+
+Альтернативы, которые не нужно кормить `.proto`, потому что в Development включён reflection:
+
+* **Postman** (New → gRPC): URL `localhost:5101`, Service definition → *Using server reflection*, Metadata `authorization: Bearer ...`; для потоков — Send/«End streaming».
+* **grpcui**: `grpcui -plaintext -H "authorization: Bearer $token" localhost:5101` — веб-форма для всех методов.
+* **grpcurl**:
+  ```powershell
+  grpcurl -plaintext localhost:5101 list
+  grpcurl -plaintext localhost:5101 describe restapiplus.cart.v1.Carts
+  grpcurl -plaintext -H "authorization: Bearer $token" -d '{"cart_key":"alice"}' localhost:5101 restapiplus.cart.v1.Carts/GetCartItems
+  grpcurl -plaintext -H "authorization: Bearer $token" -d '{"cart_key":"alice"}' localhost:5101 restapiplus.cart.v1.Carts/StreamCartItems
+  # client streaming и bidi: несколько JSON-сообщений подряд из stdin
+  '{"cart_key":"alice","item":{"id":1,"name":"Mug","price":{"units":9,"nanos":500000000},"quantity":1}} {"item":{"id":2,"name":"Tea","price":{"units":4},"quantity":2}}' |
+      grpcurl -plaintext -H "authorization: Bearer $token" -d '@' localhost:5101 restapiplus.cart.v1.Carts/AddItemsClientStream
+  ```
+  Без reflection (не Development) — добавить `-import-path src/CartService/CartService.Grpc.Contracts/Protos -proto cart.proto`.
+
+### Отмена и логи
+
+`context.CancellationToken` вызова передаётся во все чтения потока (`ReadAllAsync`), записи (`WriteAsync`) и вызовы `ICartService`/MongoDB, поэтому отменённый вызов, истёкший deadline или оборванное соединение останавливают работу. `GrpcExceptionInterceptor` пишет это как `Information` («was cancelled by the client») и отвечает `CANCELLED`, а не как ошибку. Каждый шаг — структурированное сообщение `ILogger` (`[LoggerMessage]`): начало вызова и пользователь, каждое полученное сообщение потока, добавленная позиция, каждая отправленная позиция/корзина, завершение. Пример лога `AddItemsBidiStream`:
+
+```
+gRPC AddItemsBidiStream started by customer for cart (from the stream)
+gRPC AddItemsBidiStream received message 1: item 3 for cart alice
+Cart alice: item 3 added, the line now has 3 unit(s)
+Cart alice: sent the updated cart with 3 item(s)
+gRPC AddItemsBidiStream completed: 1 item(s) added, the client closed its stream
+```
+
+### Тесты
+
+[tests/CartService.IntegrationTests/Grpc](tests/CartService.IntegrationTests/Grpc), реальный API в `WebApplicationFactory`, временная база MongoDB, клиент `Grpc.Net.Client` поверх `TestServer`:
+
+* `CartGrpcServiceTests` — все четыре вида вызовов и `RemoveItem`: содержимое ответов, слияние одинаковых позиций в client stream, ответ на каждое сообщение в bidi, `NOT_FOUND`, `INVALID_ARGUMENT` (пустой поток, разные корзины, неверное количество, цена, картинка), REST видит корзину, созданную через gRPC.
+* `CartGrpcCancellationTests` — отмена bidi- и client-streaming-вызова клиентом: клиент получает `CANCELLED`, сервер логирует отмену и не доходит до завершения; просроченный deadline у server streaming → `DEADLINE_EXCEEDED`.
+* `CartGrpcAuthorizationTests` — все пять методов для ролей `StoreCustomer`, `Manager`, `admin`; без токена, с поддельным токеном и с токеном для другого API → `UNAUTHENTICATED`; без роли → `PERMISSION_DENIED`.
+* `CartGrpcReflectionTests` — reflection перечисляет `restapiplus.cart.v1.Carts` без токена.
 
 ## Что намеренно упрощено
 

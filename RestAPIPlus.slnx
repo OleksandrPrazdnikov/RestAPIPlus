@@ -29,7 +29,11 @@
     <Project Path="src/CartService/CartService.Api/CartService.Api.csproj" />
     <Project Path="src/CartService/CartService.Application/CartService.Application.csproj" />
     <Project Path="src/CartService/CartService.Domain/CartService.Domain.csproj" />
+    <Project Path="src/CartService/CartService.Grpc.Contracts/CartService.Grpc.Contracts.csproj" />
     <Project Path="src/CartService/CartService.Infrastructure/CartService.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Cart.GrpcClient/Cart.GrpcClient.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ApiGateway.Tests/ApiGateway.Tests.csproj" />

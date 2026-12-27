@@ -16,6 +16,7 @@ COPY src/CatalogService/CatalogService.Contracts/CatalogService.Contracts.csproj
 COPY src/CartService/CartService.Domain/CartService.Domain.csproj src/CartService/CartService.Domain/
 COPY src/CartService/CartService.Application/CartService.Application.csproj src/CartService/CartService.Application/
 COPY src/CartService/CartService.Infrastructure/CartService.Infrastructure.csproj src/CartService/CartService.Infrastructure/
+COPY src/CartService/CartService.Grpc.Contracts/CartService.Grpc.Contracts.csproj src/CartService/CartService.Grpc.Contracts/
 COPY src/CartService/CartService.Api/CartService.Api.csproj src/CartService/CartService.Api/
 RUN dotnet restore src/CartService/CartService.Api/CartService.Api.csproj
 
@@ -33,7 +34,11 @@ RUN dotnet publish src/CartService/CartService.Api/CartService.Api.csproj \
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 COPY --from=build /app .
-# The non-root user of the base image; it can listen on 8080, the default port of the image.
+# REST (HTTP/1.1) on 8080, the default port of the image; gRPC (HTTP/2 without TLS, h2c) on 8081.
+# These replace the localhost endpoints of appsettings.json.
+ENV Kestrel__Endpoints__Http__Url=http://+:8080 \
+    Kestrel__Endpoints__Grpc__Url=http://+:8081
+# The non-root user of the base image; it can listen on ports above 1024.
 USER $APP_UID
-EXPOSE 8080
+EXPOSE 8080 8081
 ENTRYPOINT ["dotnet", "CartService.Api.dll"]

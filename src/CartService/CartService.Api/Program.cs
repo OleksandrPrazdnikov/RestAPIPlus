@@ -1,4 +1,5 @@
 using ApiCommon;
+using CartService.Api.Grpc;
 using CartService.Api.Middleware;
 using CartService.Application;
 using CartService.Application.Exceptions;
@@ -50,10 +51,26 @@ builder.Services
             : "Shopping carts. Version 2: getting a cart returns the list of its items."));
 #pragma warning restore AV0031
 
+// gRPC API next to REST, over the same ICartService and the same policies (see README, "gRPC API"). It needs HTTP/2:
+// without TLS Kestrel cannot offer HTTP/1.1 and HTTP/2 on one port, so gRPC listens on a port of its own (Kestrel:Endpoints).
+builder.Services.AddGrpc(options =>
+{
+    options.Interceptors.Add<GrpcExceptionInterceptor>();
+    options.EnableDetailedErrors = builder.Environment.IsDevelopment();
+});
+// Server reflection lets grpcurl, grpcui and Postman discover the contract without the .proto file.
+builder.Services.AddGrpcReflection();
+
 var app = builder.Build();
 
 // Logs who called and what the access token says (claims only, never the token itself), see AccessTokenLoggingMiddleware.
 app.UseServiceApi(afterAuthentication: api => api.UseMiddleware<AccessTokenLoggingMiddleware>());
+app.MapGrpcService<CartGrpcService>();
+// Describes the contract only, no data, so it is open in Development, where the tools need it; elsewhere it is not mapped.
+if (app.Environment.IsDevelopment())
+{
+    app.MapGrpcReflectionService().AllowAnonymous();
+}
 
 await app.RunAsync();
 
