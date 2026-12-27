@@ -11,8 +11,11 @@ internal static class CatalogGraphQLExtensions
 
     public static IServiceCollection AddCatalogGraphQL(this IServiceCollection services, IHostEnvironment environment)
     {
+        // AddAuthorization: the [Authorize] of the schema uses the ASP.NET Core policies and the JWT user of the REST API.
+        // RegisterDbContextFactory: each resolver that asks for a CatalogDbContext gets a context of its own from the
+        // factory, so root fields that run in parallel never share one.
+        // Limits against expensive queries: the page size, the nesting depth; the cost analysis of Hot Chocolate is on by default.
         services.AddGraphQLServer()
-            // The [Authorize] of the schema uses the ASP.NET Core policies and the JWT user of the REST API.
             .AddAuthorization()
             .AddQueryType<CatalogQuery>()
             .AddMutationType<CatalogMutation>()
@@ -20,8 +23,6 @@ internal static class CatalogGraphQLExtensions
             .AddType<ProductType>()
             .AddDataLoader<CategoryByIdDataLoader>()
             .AddProjections()
-            // Each resolver that asks for a CatalogDbContext gets a context of its own from the factory, so root fields
-            // that run in parallel never share one.
             .RegisterDbContextFactory<CatalogDbContext>()
             .AddErrorFilter<CatalogErrorFilter>()
             .ModifyPagingOptions(options =>
@@ -30,7 +31,6 @@ internal static class CatalogGraphQLExtensions
                 options.MaxPageSize = Paging.MaxPageSize;
                 options.IncludeTotalCount = true;
             })
-            // Limits against expensive queries: nesting depth here, the cost analysis of Hot Chocolate is on by default.
             .AddMaxExecutionDepthRule(MaxExecutionDepth, skipIntrospectionFields: true)
             .ModifyRequestOptions(options => options.IncludeExceptionDetails = environment.IsDevelopment());
         return services;

@@ -118,7 +118,7 @@ public sealed class CatalogGraphQLTests : IClassFixture<CatalogDatabaseFixture>,
     {
         var result = await _client.GraphQLAsync("{ products(take: 101) { items { id } } }");
 
-        Assert.NotEmpty(result.ErrorCodes());
+        Assert.Equal(["HC0051"], result.ErrorCodes());
         Assert.True(result["data"]?["products"] is null);
     }
 
