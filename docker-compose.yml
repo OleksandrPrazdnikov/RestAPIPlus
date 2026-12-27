@@ -1,4 +1,5 @@
 # The Catalog and Cart services with everything they need (see docs/en/12-containerized-services.md):
+#   api-gateway          built from src/ApiGateway, one entry point for both services   http://localhost:5000/swagger
 #   catalog-service      built from src/CatalogService                             http://localhost:5090/scalar
 #   cart-service         built from src/CartService                                http://localhost:5100/scalar
 # and their external dependencies, from pre-built images (see docs/en/11-containerized-dependencies.md):
@@ -55,6 +56,28 @@ x-service-healthcheck: &service-healthcheck
   start_period: 20s
 
 services:
+  # Ocelot in front of both services (see docs/en/13-api-gateway.md). ocelot.json names them as "dotnet run" starts them,
+  # DownstreamHosts moves the routes and the Swagger documents to the containers.
+  api-gateway:
+    image: restapiplus/api-gateway:local
+    build:
+      context: .
+      dockerfile: src/ApiGateway/Dockerfile
+    ports:
+      - "5000:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      DownstreamHosts__0__From: localhost:5090
+      DownstreamHosts__0__To: catalog-service:8080
+      DownstreamHosts__1__From: localhost:5100
+      DownstreamHosts__1__To: cart-service:8080
+    healthcheck: *service-healthcheck
+    depends_on:
+      catalog-service:
+        condition: service_healthy
+      cart-service:
+        condition: service_healthy
+
   # Creates its database and applies the migrations before it starts to listen, so healthy means the schema is there.
   catalog-service:
     image: restapiplus/catalog-service:local

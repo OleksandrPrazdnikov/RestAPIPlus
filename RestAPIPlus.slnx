@@ -5,6 +5,9 @@
     <Project Path="src/Shop.Contracts/Shop.Contracts.csproj" />
     <Project Path="src/Shop.Messaging.AzureServiceBus/Shop.Messaging.AzureServiceBus.csproj" />
   </Folder>
+  <Folder Name="/src/ApiGateway/">
+    <Project Path="src/ApiGateway/ApiGateway.csproj" />
+  </Folder>
   <Folder Name="/src/ApiCommon/">
     <Project Path="src/ApiCommon/ApiCommon.csproj" />
   </Folder>
@@ -28,6 +31,7 @@
     <Project Path="src/CartService/CartService.Infrastructure/CartService.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/ApiGateway.Tests/ApiGateway.Tests.csproj" />
     <Project Path="tests/CartService.IntegrationTests/CartService.IntegrationTests.csproj" />
     <Project Path="tests/CatalogCart.EndToEndTests/CatalogCart.EndToEndTests.csproj" />
     <Project Path="tests/CartService.UnitTests/CartService.UnitTests.csproj" />

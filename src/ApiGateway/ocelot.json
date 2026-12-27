@@ -1,0 +1,62 @@
+{
+  "Routes": [
+    {
+      "Key": "product",
+      "UpstreamPathTemplate": "/catalog/api/v1/products/{id}",
+      "UpstreamHttpMethod": [ "Get" ],
+      "DownstreamPathTemplate": "/api/v1/products/{id}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5090 } ],
+      "SwaggerKey": "catalog"
+    },
+    {
+      "Key": "properties",
+      "UpstreamPathTemplate": "/catalog/api/v1/products/{id}/properties",
+      "UpstreamHttpMethod": [ "Get" ],
+      "DownstreamPathTemplate": "/api/v1/products/{id}/properties",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5090 } ],
+      "SwaggerKey": "catalog"
+    },
+    {
+      "UpstreamPathTemplate": "/catalog/api/{everything}",
+      "UpstreamHttpMethod": [ "Get", "Post", "Put", "Patch", "Delete" ],
+      "DownstreamPathTemplate": "/api/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5090 } ],
+      "SwaggerKey": "catalog"
+    },
+    {
+      "UpstreamPathTemplate": "/cart/api/{everything}",
+      "UpstreamHttpMethod": [ "Get", "Post", "Put", "Patch", "Delete" ],
+      "DownstreamPathTemplate": "/api/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5100 } ],
+      "SwaggerKey": "cart"
+    }
+  ],
+  "Aggregates": [
+    {
+      "UpstreamPathTemplate": "/products/{id}/details",
+      "RouteKeys": [ "product", "properties" ],
+      "Aggregator": "ProductDetailsAggregator"
+    }
+  ],
+  "SwaggerEndPoints": [
+    {
+      "Key": "catalog",
+      "Config": [
+        { "Name": "Catalog Service API", "Version": "v1", "Url": "http://localhost:5090/openapi/v1.json" },
+        { "Name": "Catalog Service API", "Version": "v2", "Url": "http://localhost:5090/openapi/v2.json" }
+      ]
+    },
+    {
+      "Key": "cart",
+      "Config": [
+        { "Name": "Cart Service API", "Version": "v1", "Url": "http://localhost:5100/openapi/v1.json" },
+        { "Name": "Cart Service API", "Version": "v2", "Url": "http://localhost:5100/openapi/v2.json" }
+      ]
+    }
+  ],
+  "GlobalConfiguration": {}
+}
