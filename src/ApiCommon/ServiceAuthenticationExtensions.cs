@@ -8,7 +8,10 @@ namespace ApiCommon;
 /// <summary>The realm roles of Keycloak (realm <c>restapiplus</c>) the services authorize by.</summary>
 public static class Roles
 {
-    /// <summary>BackOffice manager: reads and changes the catalog.</summary>
+    /// <summary>Administrator: the only role that may change the catalog (create, update, delete).</summary>
+    public const string Admin = "admin";
+
+    /// <summary>BackOffice manager: reads the catalog, works with carts.</summary>
     public const string Manager = "Manager";
 
     /// <summary>Store customer: reads the catalog, works with carts.</summary>
@@ -18,11 +21,11 @@ public static class Roles
 /// <summary>Names of the authorization policies the services share.</summary>
 public static class Policies
 {
-    /// <summary>Any user with one of the shop roles (<see cref="Roles.Manager"/> or <see cref="Roles.StoreCustomer"/>).</summary>
+    /// <summary>Any user with one of the shop roles (<see cref="Roles.Admin"/>, <see cref="Roles.Manager"/> or <see cref="Roles.StoreCustomer"/>).</summary>
     public const string ShopUser = nameof(ShopUser);
 
-    /// <summary>Only the <see cref="Roles.Manager"/> role.</summary>
-    public const string ManagerOnly = nameof(ManagerOnly);
+    /// <summary>Only the <see cref="Roles.Admin"/> role: every endpoint that changes data in the catalog.</summary>
+    public const string AdminOnly = nameof(AdminOnly);
 }
 
 /// <summary>
@@ -70,8 +73,8 @@ public static class ServiceAuthenticationExtensions
 
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
-            .AddPolicy(Policies.ShopUser, policy => policy.RequireRole(Roles.Manager, Roles.StoreCustomer))
-            .AddPolicy(Policies.ManagerOnly, policy => policy.RequireRole(Roles.Manager));
+            .AddPolicy(Policies.ShopUser, policy => policy.RequireRole(Roles.Admin, Roles.Manager, Roles.StoreCustomer))
+            .AddPolicy(Policies.AdminOnly, policy => policy.RequireRole(Roles.Admin));
 
         return services;
     }

@@ -1,4 +1,5 @@
 # The Catalog and Cart services with everything they need (see docs/en/12-containerized-services.md):
+#   api-gateway          built from src/ApiGateway, one entry point for both services   http://localhost:5000/swagger
 #   catalog-service      built from src/CatalogService                             http://localhost:5090/scalar
 #   cart-service         built from src/CartService                                http://localhost:5100/scalar
 # and their external dependencies, from pre-built images (see docs/en/11-containerized-dependencies.md):
@@ -7,6 +8,10 @@
 #   servicebus-emulator  Azure Service Bus emulator - broker between the services  localhost:5672, health: http://localhost:5300/health
 #   servicebus-sql       SQL Server  - storage of the emulator, not published
 #   keycloak             Keycloak    - identity provider (access tokens)           http://localhost:8180
+#   aspire-dashboard     optional OTLP viewer of traces, metrics and logs (profile "observability") http://localhost:18888
+#
+# Distributed tracing (see README, "Distributed tracing & logging"): set APPLICATIONINSIGHTS_CONNECTION_STRING in .env and
+# all three services send their traces, metrics and logs to Application Insights. Without it nothing leaves the containers.
 #
 # Usage:
 #   cp .env.example .env                  # then set MSSQL_SA_PASSWORD
@@ -29,8 +34,16 @@ x-sqlserver: &sqlserver
     retries: 20
     start_period: 20s
 
+# Telemetry settings of the gateway and both services. Empty values switch the exporter off.
+x-telemetry-environment: &telemetry-environment
+  # Connection string of the Application Insights resource, from .env (never committed).
+  APPLICATIONINSIGHTS_CONNECTION_STRING: ${APPLICATIONINSIGHTS_CONNECTION_STRING:-}
+  # Local alternative: http://aspire-dashboard:18889 with "--profile observability".
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+
 # Settings both services share. Containers reach each other by service name and container port, never by localhost.
 x-service-environment: &service-environment
+  <<: *telemetry-environment
   ASPNETCORE_ENVIRONMENT: Development
   Messaging__Transport: AzureServiceBus
   # The key of the emulator is a fixed public placeholder.
@@ -55,6 +68,29 @@ x-service-healthcheck: &service-healthcheck
   start_period: 20s
 
 services:
+  # Ocelot in front of both services (see docs/en/13-api-gateway.md). ocelot.json names them as "dotnet run" starts them,
+  # DownstreamHosts moves the routes and the Swagger documents to the containers.
+  api-gateway:
+    image: restapiplus/api-gateway:local
+    build:
+      context: .
+      dockerfile: src/ApiGateway/Dockerfile
+    ports:
+      - "5000:8080"
+    environment:
+      <<: *telemetry-environment
+      ASPNETCORE_ENVIRONMENT: Development
+      DownstreamHosts__0__From: localhost:5090
+      DownstreamHosts__0__To: catalog-service:8080
+      DownstreamHosts__1__From: localhost:5100
+      DownstreamHosts__1__To: cart-service:8080
+    healthcheck: *service-healthcheck
+    depends_on:
+      catalog-service:
+        condition: service_healthy
+      cart-service:
+        condition: service_healthy
+
   # Creates its database and applies the migrations before it starts to listen, so healthy means the schema is there.
   catalog-service:
     image: restapiplus/catalog-service:local
@@ -187,6 +223,18 @@ services:
       timeout: 5s
       retries: 30
       start_period: 20s
+
+  # Optional viewer of the OpenTelemetry data for local debugging, without an Azure subscription:
+  #   OTEL_EXPORTER_OTLP_ENDPOINT=http://aspire-dashboard:18889 in .env, then
+  #   docker compose --profile observability up -d --build --wait     UI: http://localhost:18888
+  aspire-dashboard:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:13.6
+    profiles: ["observability"]
+    ports:
+      - "127.0.0.1:18888:18888"
+    environment:
+      # Local development only: no login to the dashboard.
+      DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
 
 volumes:
   catalog-sql-data:

@@ -31,6 +31,7 @@ The proposal is one back end split into modules that own their data, a single id
 10. [Authorization in the Catalog and Cart services](10-authorization.md): one Keycloak token accepted by both services, changes in the catalog for the Manager only, carts for both roles, a middleware that logs the token's claims.
 11. [Containerized dependencies](11-containerized-dependencies.md): SQL Server, MongoDB, the Service Bus emulator and Keycloak for the Catalog and Cart services in one compose file, how the services are configured for them.
 12. [The Catalog and Cart services in containers](12-containerized-services.md): Dockerfiles of both services, the whole system in one compose file, how the containers find each other, what was tested.
+13. [API Gateway (Ocelot)](13-api-gateway.md): one entry point for both services, the product details aggregate, Swagger of both services in the gateway; catalog changes for the admin role only and a one-minute cache of the lists.
 
 ## Diagrams
 

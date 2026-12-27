@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using CartService.Application.Abstractions;
 using CatalogService.Contracts;
 using Microsoft.Extensions.Logging;
@@ -16,6 +17,9 @@ internal sealed partial class ProductUpdatedConsumer(IProductChangeHandler handl
     public async Task HandleAsync(ProductUpdated integrationEvent, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
+        // Searchable in Application Insights: which product a message was about (customDimensions of the span).
+        Activity.Current?.SetTag("shop.product.id", integrationEvent.ProductId);
+        Activity.Current?.SetTag("shop.event.id", integrationEvent.EventId.ToString());
 
         var change = new ProductChange(
             integrationEvent.ProductId,

@@ -193,7 +193,7 @@ public sealed class CatalogApiTests : IClassFixture<CatalogDatabaseFixture>, IDi
         Assert.Equal("<p>Smart</p>", (string)product["description"]!);
         Assert.Equal(499.99m, (decimal)product["price"]!);
         var rels = product["links"]!.AsArray().Select(l => (string)l!["rel"]!).ToList();
-        Assert.Equal(["self", "update", "delete", "category", "products"], rels);
+        Assert.Equal(["self", "update", "delete", "properties", "category", "products"], rels);
     }
 
     [Fact]

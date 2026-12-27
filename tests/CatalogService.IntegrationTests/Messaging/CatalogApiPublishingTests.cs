@@ -31,7 +31,7 @@ public sealed class CatalogPublishingApiFactory(string connectionString, Recordi
     protected override void ConfigureClient(HttpClient client)
     {
         base.ConfigureClient(client);
-        client.WithRoles(TestJwt.Manager);
+        client.WithRoles(TestJwt.Admin, TestJwt.Manager);
     }
 }
 

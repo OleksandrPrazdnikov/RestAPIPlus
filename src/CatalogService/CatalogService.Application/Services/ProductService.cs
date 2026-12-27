@@ -16,6 +16,12 @@ public sealed class ProductService(IProductRepository products, ICategoryReposit
         return products.ListAsync(categoryId, page, pageSize, cancellationToken);
     }
 
+    public async Task<IReadOnlyDictionary<string, string>?> GetPropertiesAsync(int id, CancellationToken cancellationToken)
+    {
+        var product = await products.GetAsync(id, cancellationToken).ConfigureAwait(false);
+        return product is null ? null : ProductProperties.For(product);
+    }
+
     public async Task<Product> AddAsync(ProductRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);

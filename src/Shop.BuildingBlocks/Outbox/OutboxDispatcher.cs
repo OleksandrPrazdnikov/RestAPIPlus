@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -128,6 +129,8 @@ public sealed partial class OutboxDispatcher(
             return Outcome.Poisoned;
         }
 
+        // The span of the publish belongs to the trace of the request that wrote the event, not to the relay's loop.
+        using var activity = StartPublishActivity(store, message);
         try
         {
             var scope = scopeFactory.CreateAsyncScope();
@@ -148,6 +151,7 @@ public sealed partial class OutboxDispatcher(
         catch (Exception ex)
 #pragma warning restore CA1031
         {
+            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             var attempts = message.Attempts + 1;
             var poisoned = attempts >= settings.MaxAttempts;
             var retryAt = clock.GetUtcNow() + settings.GetRetryDelay(attempts);
@@ -161,6 +165,17 @@ public sealed partial class OutboxDispatcher(
             LogRetry(logger, ex, message.EventType, message.EventId, attempts, retryAt);
             return Outcome.Retry;
         }
+    }
+
+    private static Activity? StartPublishActivity(IOutboxStore store, OutboxMessage message)
+    {
+        var parent = MessagingDiagnostics.ParseParent(message.TraceParent, message.TraceState);
+        var activity = MessagingDiagnostics.ActivitySource.StartActivity($"outbox publish {message.EventType}", ActivityKind.Internal, parent);
+        activity?.SetTag("messaging.message.id", message.EventId.ToString());
+        activity?.SetTag("shop.event.type", message.EventType);
+        activity?.SetTag("shop.outbox.store", store.Name);
+        activity?.SetTag("shop.outbox.attempt", message.Attempts + 1);
+        return activity;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Publishing {EventType} {EventId} from the outbox failed (attempt {Attempts}); retry at {RetryAt}")]

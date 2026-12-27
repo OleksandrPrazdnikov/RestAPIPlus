@@ -18,6 +18,7 @@ namespace RestAPIPlus.Tests;
 internal static class TestJwt
 {
     public const string Issuer = "https://keycloak.test/realms/restapiplus";
+    public const string Admin = "admin";
     public const string Manager = "Manager";
     public const string StoreCustomer = "StoreCustomer";
 
@@ -59,7 +60,7 @@ internal static class TestJwt
 
     private static string CreateToken(string userName, string[] roles, SecurityKey key, string issuer, string[] audiences)
     {
-        var permissions = roles.Contains(Manager) ? new[] { "Read", "Create", "Update", "Delete" } : roles.Length > 0 ? ["Read"] : [];
+        var permissions = roles.Contains(Manager) || roles.Contains(Admin) ? new[] { "Read", "Create", "Update", "Delete" } : roles.Length > 0 ? ["Read"] : [];
         var claims = new Dictionary<string, object>
         {
             ["sub"] = Guid.NewGuid().ToString(),

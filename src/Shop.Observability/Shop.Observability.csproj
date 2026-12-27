@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- OpenTelemetry distro of Azure Monitor: traces, metrics and logs to Application Insights. -->
+    <PackageReference Include="Azure.Monitor.OpenTelemetry.AspNetCore" />
+    <!-- Raise the OpenTelemetry packages the distro brings in to the current versions. -->
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
+    <!-- Optional second exporter for local debugging (Aspire dashboard, Jaeger, ...), see OTEL_EXPORTER_OTLP_ENDPOINT. -->
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+  </ItemGroup>
+</Project>

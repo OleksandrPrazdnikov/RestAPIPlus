@@ -4,8 +4,13 @@ using CartService.Application;
 using CartService.Application.Exceptions;
 using CartService.Domain.Exceptions;
 using CartService.Infrastructure;
+using Shop.Observability;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Traces (requests, calls to the Catalog Service, MongoDB, Service Bus), metrics and logs to Application Insights when a
+// connection string is set. MongoDB.Driver reports its commands itself. See README, "Distributed tracing & logging".
+builder.AddObservability("Cart.API", tracing => tracing.AddSource("MongoDB.Driver"));
 
 var connectionString = builder.Configuration.GetConnectionString("Cart")
     ?? throw new InvalidOperationException("Connection string 'Cart' is not configured.");

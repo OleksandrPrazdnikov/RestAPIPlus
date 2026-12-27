@@ -18,6 +18,12 @@ public interface IProductService
     /// <summary>Returns one page of products ordered by name, optionally limited to one category.</summary>
     Task<PagedResult<Product>> ListAsync(int? categoryId, int page, int pageSize, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Returns the properties of the product as key/value pairs (brand, model, ...),
+    /// or <see langword="null"/> when the product does not exist.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, string>?> GetPropertiesAsync(int id, CancellationToken cancellationToken);
+
     Task<Product> AddAsync(ProductRequest request, CancellationToken cancellationToken);
 
     /// <param name="id">Product to change.</param>

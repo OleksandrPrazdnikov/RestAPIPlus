@@ -9,6 +9,7 @@ WORKDIR /repo
 # The project files first: the restored packages stay in the layer cache until a reference changes.
 COPY .editorconfig Directory.Build.props Directory.Packages.props ./
 COPY src/ApiCommon/ApiCommon.csproj src/ApiCommon/
+COPY src/Shop.Observability/Shop.Observability.csproj src/Shop.Observability/
 COPY src/Shop.BuildingBlocks/Shop.BuildingBlocks.csproj src/Shop.BuildingBlocks/
 COPY src/Shop.Messaging.AzureServiceBus/Shop.Messaging.AzureServiceBus.csproj src/Shop.Messaging.AzureServiceBus/
 COPY src/CatalogService/CatalogService.Contracts/CatalogService.Contracts.csproj src/CatalogService/CatalogService.Contracts/
@@ -19,6 +20,7 @@ COPY src/CartService/CartService.Api/CartService.Api.csproj src/CartService/Cart
 RUN dotnet restore src/CartService/CartService.Api/CartService.Api.csproj
 
 COPY src/ApiCommon/ src/ApiCommon/
+COPY src/Shop.Observability/ src/Shop.Observability/
 COPY src/Shop.BuildingBlocks/ src/Shop.BuildingBlocks/
 COPY src/Shop.Messaging.AzureServiceBus/ src/Shop.Messaging.AzureServiceBus/
 # The only part of the Catalog Service the cart knows: the contract of its events.

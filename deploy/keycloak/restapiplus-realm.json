@@ -31,6 +31,14 @@
             "catalog-api": ["Read"]
           }
         }
+      },
+      {
+        "name": "admin",
+        "description": "Administrator: the only role that may create, update and delete categories and products. Includes Manager.",
+        "composite": true,
+        "composites": {
+          "realm": ["Manager"]
+        }
       }
     ],
     "client": {
@@ -171,6 +179,16 @@
       "email": "customer@restapiplus.local",
       "credentials": [{ "type": "password", "value": "Customer123!", "temporary": false }],
       "realmRoles": ["StoreCustomer"]
+    },
+    {
+      "username": "admin",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Alex",
+      "lastName": "Admin",
+      "email": "admin@restapiplus.local",
+      "credentials": [{ "type": "password", "value": "Admin123!", "temporary": false }],
+      "realmRoles": ["admin"]
     }
   ]
 }
