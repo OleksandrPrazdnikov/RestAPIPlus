@@ -88,6 +88,8 @@ public sealed class FakeServices : IAsyncLifetime
             ? Results.Json(new Dictionary<string, string> { ["brand"] = "Samsung", ["model"] = "S10" })
             : Results.Problem(statusCode: 404, title: "Resource not found"));
         app.MapPost("/api/v1/categories", () => Results.Json(new { id = 7 }, statusCode: 201));
+        app.MapPost("/graphql", async (HttpRequest request) =>
+            Results.Json(new { data = new { echo = await new StreamReader(request.Body).ReadToEndAsync() } }));
         app.MapGet("/openapi/{version}.json", (string version) => Results.Text(OpenApiDocument("Catalog Service API", version, "products"), "application/json"));
     }
 

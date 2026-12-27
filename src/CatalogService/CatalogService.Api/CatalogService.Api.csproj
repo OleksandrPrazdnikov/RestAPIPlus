@@ -17,6 +17,13 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.SqlClient" />
   </ItemGroup>
   <ItemGroup>
+    <!-- GraphQL endpoint /graphql: schema, authorization by the same policies, EF Core paging/projections. -->
+    <PackageReference Include="HotChocolate.AspNetCore" />
+    <PackageReference Include="HotChocolate.AspNetCore.Authorization" />
+    <PackageReference Include="HotChocolate.Data.EntityFramework" />
+    <PackageReference Include="HotChocolate.Types.OffsetPagination" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The build-time generator has to be referenced by the project that is started. -->
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server">
       <PrivateAssets>all</PrivateAssets>

@@ -27,6 +27,13 @@
       "SwaggerKey": "catalog"
     },
     {
+      "UpstreamPathTemplate": "/catalog/graphql",
+      "UpstreamHttpMethod": [ "Get", "Post" ],
+      "DownstreamPathTemplate": "/graphql",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5090 } ]
+    },
+    {
       "UpstreamPathTemplate": "/cart/api/{everything}",
       "UpstreamHttpMethod": [ "Get", "Post", "Put", "Patch", "Delete" ],
       "DownstreamPathTemplate": "/api/{everything}",

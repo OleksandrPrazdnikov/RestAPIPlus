@@ -6,6 +6,7 @@ using Shop.Observability;
 
 // One entry point for the clients of the Catalog and Cart services (Ocelot). See docs/en/13-api-gateway.md.
 //   /catalog/api/...           -> Catalog Service /api/...
+//   /catalog/graphql           -> Catalog Service /graphql (GraphQL API)
 //   /cart/api/...              -> Cart Service /api/...
 //   /products/{id}/details     -> product + its properties from the Catalog Service in one answer
 //   /swagger                   -> the OpenAPI documents of both services, with the paths of the gateway
