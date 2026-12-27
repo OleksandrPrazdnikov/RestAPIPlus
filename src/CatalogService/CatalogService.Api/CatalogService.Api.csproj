@@ -13,6 +13,10 @@
     <OpenApiDocumentsDirectory>$(MSBuildProjectDirectory)\openapi</OpenApiDocumentsDirectory>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Spans of the SQL commands EF Core sends through Microsoft.Data.SqlClient. -->
+    <PackageReference Include="OpenTelemetry.Instrumentation.SqlClient" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The build-time generator has to be referenced by the project that is started. -->
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server">
       <PrivateAssets>all</PrivateAssets>
@@ -21,6 +25,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\ApiCommon\ApiCommon.csproj" />
+    <ProjectReference Include="..\..\Shop.Observability\Shop.Observability.csproj" />
     <ProjectReference Include="..\CatalogService.Application\CatalogService.Application.csproj" />
     <ProjectReference Include="..\CatalogService.Infrastructure\CatalogService.Infrastructure.csproj" />
   </ItemGroup>

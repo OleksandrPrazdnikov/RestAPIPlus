@@ -4,8 +4,14 @@ using CatalogService.Application;
 using CatalogService.Application.Exceptions;
 using CatalogService.Domain.Exceptions;
 using CatalogService.Infrastructure;
+using OpenTelemetry.Trace;
+using Shop.Observability;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Traces (requests, SQL Server, Service Bus), metrics and logs to Application Insights when a connection string is set.
+// See README, "Distributed tracing & logging".
+builder.AddObservability("Catalog.API", tracing => tracing.AddSqlClientInstrumentation());
 
 var connectionString = builder.Configuration.GetConnectionString("Catalog")
     ?? throw new InvalidOperationException("Connection string 'Catalog' is not configured.");

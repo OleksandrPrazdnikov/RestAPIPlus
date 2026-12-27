@@ -26,6 +26,9 @@ public sealed class FakeServices : IAsyncLifetime
     /// <summary>The Authorization header of the last request the fake catalog got.</summary>
     public string? LastCatalogAuthorization { get; private set; }
 
+    /// <summary>The traceparent header of the last request the fake catalog got.</summary>
+    public string? LastCatalogTraceParent { get; private set; }
+
     public async Task InitializeAsync()
     {
         (_catalog, CatalogAddress) = await StartAsync(MapCatalog);
@@ -74,6 +77,7 @@ public sealed class FakeServices : IAsyncLifetime
         app.Use(async (context, next) =>
         {
             LastCatalogAuthorization = context.Request.Headers.Authorization.ToString();
+            LastCatalogTraceParent = context.Request.Headers["traceparent"].ToString();
             await next(context);
         });
         app.MapGet("/api/v1/products", (int? page) => Results.Json(new { items = new[] { new { id = 1, name = "Phone" } }, page = page ?? 1 }));

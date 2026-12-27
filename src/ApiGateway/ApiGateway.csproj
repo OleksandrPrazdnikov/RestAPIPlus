@@ -12,4 +12,7 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Shop.Observability\Shop.Observability.csproj" />
+  </ItemGroup>
 </Project>

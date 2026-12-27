@@ -6,9 +6,11 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /repo
 
 COPY .editorconfig Directory.Build.props Directory.Packages.props ./
+COPY src/Shop.Observability/Shop.Observability.csproj src/Shop.Observability/
 COPY src/ApiGateway/ApiGateway.csproj src/ApiGateway/
 RUN dotnet restore src/ApiGateway/ApiGateway.csproj
 
+COPY src/Shop.Observability/ src/Shop.Observability/
 COPY src/ApiGateway/ src/ApiGateway/
 RUN dotnet publish src/ApiGateway/ApiGateway.csproj -c Release -o /app --no-restore -p:UseAppHost=false
 

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -194,6 +195,33 @@ public sealed class OutboxTests : IDisposable
     }
 
     [Fact]
+    public async Task Relay_publishes_in_the_trace_of_the_request_that_wrote_the_event()
+    {
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == MessagingDiagnostics.ActivitySourceName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+        };
+        ActivitySource.AddActivityListener(listener);
+        var order = NewOrder();
+        ActivityTraceId traceId;
+        ActivitySpanId requestSpanId;
+        using (var request = new Activity("POST /api/v1/orders").SetIdFormat(ActivityIdFormat.W3C).Start())
+        {
+            (traceId, requestSpanId) = (request.TraceId, request.SpanId);
+            _store.Add(order, Placed(order));
+        }
+
+        // Later and outside the request, as the background relay does after a failed first attempt.
+        Assert.Equal(1, await _dispatcher.DispatchAsync(_store.Outbox, CancellationToken.None));
+
+        var publish = Assert.Single(_bus.PublishedIn);
+        Assert.NotNull(publish);
+        Assert.Equal(traceId, publish.TraceId);
+        Assert.Equal(requestSpanId, publish.ParentSpanId);
+    }
+
+    [Fact]
     public void Retry_delay_doubles_up_to_the_maximum()
     {
         var options = new OutboxOptions { RetryDelay = TimeSpan.FromSeconds(1), MaxRetryDelay = TimeSpan.FromSeconds(5) };
@@ -223,6 +251,9 @@ public sealed class OutboxTests : IDisposable
 
         public int FailuresLeft { get; set; }
 
+        /// <summary>The span each published event was handed to the transport in.</summary>
+        public List<Activity?> PublishedIn { get; } = [];
+
         public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken = default)
             where TEvent : IIntegrationEvent
         {
@@ -235,6 +266,7 @@ public sealed class OutboxTests : IDisposable
             }
 
             Published.Add(integrationEvent);
+            PublishedIn.Add(Activity.Current);
             return Task.CompletedTask;
         }
     }

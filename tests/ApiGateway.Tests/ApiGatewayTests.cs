@@ -59,6 +59,36 @@ public sealed class ApiGatewayTests : IClassFixture<FakeServices>, IDisposable
     }
 
     [Fact]
+    public async Task TraceOfTheClient_IsContinuedDownstream_WithTheGatewayAsParent()
+    {
+        const string traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+        const string clientSpanId = "00f067aa0ba902b7";
+        using var request = new HttpRequestMessage(HttpMethod.Get, Url("/catalog/api/v1/products"));
+        request.Headers.Add("traceparent", $"00-{traceId}-{clientSpanId}-01");
+
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        // The response names the trace, so a client can look the request up in Application Insights.
+        Assert.Equal(traceId, Assert.Single(response.Headers.GetValues("X-Trace-Id")));
+        Assert.StartsWith($"00-{traceId}-", Assert.Single(response.Headers.GetValues("traceresponse")), StringComparison.Ordinal);
+
+        // The catalog gets the same trace, but with the gateway's outgoing call as its parent instead of the client's span.
+        var downstream = _services.LastCatalogTraceParent!.Split('-');
+        Assert.Equal(traceId, downstream[1]);
+        Assert.NotEqual(clientSpanId, downstream[2]);
+    }
+
+    [Fact]
+    public async Task EveryResponse_CarriesATraceId_EvenWithoutTraceFromTheClient()
+    {
+        using var response = await _client.GetAsync(Url("/products/1/details"));
+
+        var traceId = Assert.Single(response.Headers.GetValues("X-Trace-Id"));
+        Assert.Matches("^[0-9a-f]{32}$", traceId);
+    }
+
+    [Fact]
     public async Task WithoutToken_TheServiceDecides_401()
     {
         using var anonymous = _factory.CreateClient();

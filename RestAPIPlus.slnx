@@ -4,6 +4,7 @@
     <Project Path="src/Shop.BuildingBlocks/Shop.BuildingBlocks.csproj" />
     <Project Path="src/Shop.Contracts/Shop.Contracts.csproj" />
     <Project Path="src/Shop.Messaging.AzureServiceBus/Shop.Messaging.AzureServiceBus.csproj" />
+    <Project Path="src/Shop.Observability/Shop.Observability.csproj" />
   </Folder>
   <Folder Name="/src/ApiGateway/">
     <Project Path="src/ApiGateway/ApiGateway.csproj" />

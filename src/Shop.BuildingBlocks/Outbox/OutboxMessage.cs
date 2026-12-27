@@ -33,17 +33,31 @@ public sealed record OutboxMessage(Guid EventId, string EventType, string Payloa
 
     public string? LastError { get; init; }
 
+    /// <summary>
+    /// W3C <c>traceparent</c> of the span that raised the event (the HTTP request), captured when the message is created.
+    /// Publishing continues that trace, also when the relay retries the message minutes later.
+    /// </summary>
+    public string? TraceParent { get; init; }
+
+    /// <summary>W3C <c>tracestate</c> that goes with <see cref="TraceParent"/>.</summary>
+    public string? TraceState { get; init; }
+
     public static OutboxMessage Create(IIntegrationEvent integrationEvent, IntegrationEventTypeRegistry registry, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         ArgumentNullException.ThrowIfNull(registry);
         var type = integrationEvent.GetType();
+        var (traceParent, traceState) = MessagingDiagnostics.CaptureCurrent();
         return new OutboxMessage(
             integrationEvent.EventId,
             registry.GetName(type),
             JsonSerializer.Serialize(integrationEvent, type, JsonOptions),
             integrationEvent.OccurredAt,
-            now);
+            now)
+        {
+            TraceParent = traceParent,
+            TraceState = traceState,
+        };
     }
 
     /// <exception cref="InvalidOperationException">The event type is unknown or the payload is broken.</exception>

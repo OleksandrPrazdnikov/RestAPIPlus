@@ -16,6 +16,8 @@ internal sealed class OutboxRecordConfiguration : IEntityTypeConfiguration<Outbo
         builder.Property(m => m.Payload).IsRequired();
         builder.Property(m => m.Status).IsRequired().HasMaxLength(OutboxRecord.StatusMaxLength);
         builder.Property(m => m.LastError).HasMaxLength(OutboxRecord.LastErrorMaxLength);
+        builder.Property(m => m.TraceParent).HasMaxLength(OutboxRecord.TraceParentMaxLength).IsUnicode(false);
+        builder.Property(m => m.TraceState).HasMaxLength(OutboxRecord.TraceStateMaxLength).IsUnicode(false);
 
         builder.HasIndex(m => m.EventId).IsUnique();
 

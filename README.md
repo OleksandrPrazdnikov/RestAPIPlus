@@ -32,6 +32,7 @@ src/
     Shop.Reporting/      read model продаж из событий, для стороннего сервиса отчётности
   Shop.Api/              хост: JWT от единого IdP, политики по ролям, rate limiting, OpenAPI, health checks
   ApiGateway/            API Gateway на Ocelot: маршруты в ocelot.json, агрегатор товара и свойств, Swagger обоих сервисов
+  Shop.Observability/    OpenTelemetry для шлюза и сервисов: трейсы, метрики, логи в Application Insights, X-Trace-Id в ответе
   ApiCommon/             общее для API сервисов: версионирование, ProblemDetails, OpenAPI по версиям, доработки схем
   CatalogService/        task2, Catalog Service по Clean Architecture, по одной сборке на слой:
     CatalogService.Domain/          сущности Category и Product, их инварианты, базовые исключения
@@ -243,6 +244,100 @@ Invoke-RestMethod http://localhost:5000/products/1/details -Headers @{ Authoriza
 В Swagger UI токен вставляется через кнопку *Authorize*. Swagger JSON через шлюз: `/swagger/docs/v1/catalog`, `/swagger/docs/v2/catalog`, `/swagger/docs/v1/cart`, `/swagger/docs/v2/cart`, агрегат: `/swagger/docs/gateway/gateway`.
 
 Подробности и тесты: [docs/en/13-api-gateway.md](docs/en/13-api-gateway.md).
+
+## Distributed tracing & logging
+
+APM: **Azure Application Insights** (входит в Visual Studio Professional Subscription). Сервисы пишут телеметрию через **OpenTelemetry** и дистрибутив Azure Monitor (`Azure.Monitor.OpenTelemetry.AspNetCore` 1.6.0), поэтому код не привязан к вендору: тот же поток можно отправить в любой OTLP-бэкенд (Jaeger, Grafana, Aspire Dashboard), поменяв экспортёр.
+
+Общий код в [src/Shop.Observability](src/Shop.Observability): одна строка `builder.AddObservability("<role>")` в `Program.cs` каждого сервиса.
+
+| Сервис | Cloud role name (`service.name`) | Что попадает в трейс |
+|--------|----------------------------------|----------------------|
+| [src/ApiGateway](src/ApiGateway) | `ApiGateway` | входящий запрос, вызовы Catalog/Cart (Ocelot, агрегат `/products/{id}/details`) |
+| [src/CatalogService](src/CatalogService) | `Catalog.API` | запрос, SQL-команды EF Core (SqlClient), outbox, отправка в Service Bus |
+| [src/CartService](src/CartService) | `Cart.API` | запрос, HTTP-вызовы Catalog, команды MongoDB, обработка сообщения из Service Bus |
+
+Для каждого сервиса включены: **трейсы** (ASP.NET Core, HttpClient, Azure SDK `Azure.*`, свои спаны `Shop.Messaging`, SQL Server / MongoDB), **метрики** (ASP.NET Core, HttpClient, `System.Runtime`) и **логи** (`ILogger` → OpenTelemetry logs → таблица `traces`, у каждой записи `operation_Id` = TraceId и scope-поля как custom dimensions). В ресурсе также `service.version`, `service.instance.id` (имя хоста/контейнера) и `deployment.environment`. Запросы `/health` (проверки контейнеров) в трейсы не пишутся.
+
+### Строка подключения
+
+Без строки подключения ничего никуда не отправляется, сервисы работают как раньше (контекст трассировки всё равно передаётся, `X-Trace-Id` возвращается). Строка ищется по ключам `APPLICATIONINSIGHTS_CONNECTION_STRING`, `AzureMonitor:ConnectionString`, `ApplicationInsights:ConnectionString`. В репозиторий она не коммитится.
+
+1. Azure portal → *Create a resource* → *Application Insights* (workspace-based) → *Overview* → скопировать **Connection String**.
+2. Задать её:
+
+```powershell
+# dotnet run: user-secrets каждого сервиса
+dotnet user-secrets set "ApplicationInsights:ConnectionString" "InstrumentationKey=...;IngestionEndpoint=..." --project src/CatalogService/CatalogService.Api
+dotnet user-secrets set "ApplicationInsights:ConnectionString" "InstrumentationKey=...;IngestionEndpoint=..." --project src/CartService/CartService.Api
+$env:APPLICATIONINSIGHTS_CONNECTION_STRING = "InstrumentationKey=...;IngestionEndpoint=..."   # шлюз (или все три) через переменную окружения
+
+# docker compose: строка в .env (файл в .gitignore), compose передаёт её шлюзу и обоим сервисам
+Add-Content .env 'APPLICATIONINSIGHTS_CONNECTION_STRING=InstrumentationKey=...;IngestionEndpoint=...'
+podman compose up -d --build --wait
+```
+
+Без подписки Azure для локальной отладки: `OTEL_EXPORTER_OTLP_ENDPOINT=http://aspire-dashboard:18889` в `.env` и `podman compose --profile observability up -d --build --wait`, UI на http://localhost:18888.
+
+### Как работает корреляция
+
+Контекст запроса передаётся по стандарту **W3C Trace Context** (`traceparent`/`tracestate`), один `TraceId` = один `operation_Id` в Application Insights на весь путь запроса:
+
+```mermaid
+sequenceDiagram
+    participant C as Клиент
+    participant G as ApiGateway
+    participant Cat as Catalog.API
+    participant SQL as SQL Server
+    participant SB as Service Bus (catalog-events)
+    participant Cart as Cart.API
+    participant M as MongoDB
+    C->>G: PUT /catalog/api/v1/products/1 (traceparent необязателен)
+    G->>Cat: PUT /api/v1/products/1 (traceparent: спан шлюза)
+    Cat->>SQL: UPDATE Products + INSERT OutboxMessages (TraceParent запроса)
+    Cat->>SB: ProductUpdated, ApplicationProperties: traceparent, Diagnostic-Id; CorrelationId = TraceId
+    Cat-->>G: 200 (X-Trace-Id)
+    G-->>C: 200 (X-Trace-Id, traceresponse)
+    SB->>Cart: ProcessMessage (родитель берётся из traceparent / Diagnostic-Id)
+    Cart->>M: обновление корзин с товаром
+```
+
+* **HTTP (клиент → Gateway → Catalog/Cart, Cart → Catalog).** ASP.NET Core продолжает входящий `traceparent` (или начинает новый трейс), HttpClient записывает контекст своего исходящего спана в запрос. Ocelot передаёт запрос дальше, и сервис видит родителем спан шлюза, а не клиента (проверено тестом `TraceOfTheClient_IsContinuedDownstream_WithTheGatewayAsParent`).
+* **Outbox.** Событие сохраняется вместе с товаром и запоминает `TraceParent`/`TraceState` запроса (колонки в `OutboxMessages`, миграция `AddOutboxTraceContext`). Публикация, даже повторная фоновым relay через минуты, идёт в спане `outbox publish ...` с этим родителем, поэтому не теряется связь с исходным запросом.
+* **Service Bus.** Публикатор открывает спан `catalog-events publish` (kind Producer) и пишет его контекст в `ApplicationProperties` сообщения: `traceparent`, `tracestate` и `Diagnostic-Id` (его читает Azure SDK), а `CorrelationId` = TraceId. Консьюмер открывает спан `catalog-events process` (kind Consumer) с родителем из сообщения. Трейсинг Azure SDK включён (`Azure.Experimental.EnableActivitySource`), поэтому в трейсе видны и спаны `ServiceBusSender.Send` / `ServiceBusProcessor.ProcessMessage`.
+* **Логи.** Каждая запись `ILogger` получает TraceId и SpanId (в Application Insights `operation_Id`/`operation_ParentId`, в консоли контейнера `=> SpanId:..., TraceId:...`). При обработке сообщения в scope лежат `MessageId`, `CorrelationId`, `EventType`, `DeliveryCount`; обработчик Cart логирует `ProductId`, `Version`, `EventId`, а спан получает теги `shop.product.id`, `shop.event.id`.
+* **Ответ клиенту.** Каждый ответ всех трёх сервисов (в том числе 4xx/5xx) содержит `X-Trace-Id: <TraceId>` и `traceresponse: 00-<TraceId>-<SpanId>-<flags>`. Этот id клиент или поддержка вставляет в поиск Application Insights.
+
+### Как найти запрос в Application Insights
+
+* **Transaction search**: вставить `X-Trace-Id` из ответа (это `operation_Id`) → открыть **End-to-end transaction details**: дерево Gateway → Catalog → SQL → Service Bus → Cart → MongoDB с длительностями, ошибками и логами каждого шага.
+* **Application map**: узлы `ApiGateway`, `Catalog.API`, `Cart.API` и их зависимости (SQL, MongoDB, Service Bus) с количеством вызовов, задержкой и процентом ошибок.
+* **Failures / Performance**: медленные и упавшие операции, переход в конкретную транзакцию.
+* **Logs (KQL)**, весь путь одного запроса по `operation_Id`:
+
+```kusto
+let id = "4bf92f3577b34da6a3ce929d0e0e4736";   // значение X-Trace-Id
+union requests, dependencies, traces, exceptions
+| where operation_Id == id
+| project timestamp, cloud_RoleName, itemType, name, message, duration, success, resultCode,
+          MessageId = tostring(customDimensions.MessageId), ProductId = tostring(customDimensions.ProductId)
+| order by timestamp asc
+```
+
+Все сообщения Service Bus за последний час, которые не удалось обработать:
+
+```kusto
+requests
+| where timestamp > ago(1h) and cloud_RoleName == "Cart.API" and name has "process" and success == false
+| project timestamp, operation_Id, name, MessageId = tostring(customDimensions["messaging.message.id"]), resultCode
+```
+
+### Как это закрывает NFR
+
+* **Observability**: по любому запросу видно, через какие сервисы и зависимости он прошёл, сколько занял каждый шаг и где упал (трейсы + логи + метрики, Application map, end-to-end transaction).
+* **Serviceability**: у поддержки есть один ключ для расследования, `X-Trace-Id` из ответа; по нему одним запросом находятся все логи всех сервисов, включая асинхронную обработку в Cart через Service Bus и повторы outbox. Телеметрия включается строкой подключения без изменения кода, OpenTelemetry позволяет сменить APM без переписывания сервисов.
+
+Тесты: `Shop.Messaging.Tests/TraceContextTests` (контекст в сообщении, родитель консьюмера из `traceparent` и `Diagnostic-Id`), `Shop.Tests/OutboxTests.Relay_publishes_in_the_trace_of_the_request_that_wrote_the_event`, `ApiGateway.Tests` (`X-Trace-Id`, продолжение трейса через шлюз).
 
 ## Что намеренно упрощено
 

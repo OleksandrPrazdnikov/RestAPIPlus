@@ -12,6 +12,12 @@ public sealed class OutboxRecord
     public const int StatusMaxLength = 20;
     public const int LastErrorMaxLength = 2000;
 
+    /// <summary><c>00-</c> + 32 + <c>-</c> + 16 + <c>-</c> + 2 characters.</summary>
+    public const int TraceParentMaxLength = 55;
+
+    /// <summary>W3C allows 32 list members of up to 256 characters; 512 is plenty for the vendors in use.</summary>
+    public const int TraceStateMaxLength = 512;
+
     public long Id { get; set; }
 
     public Guid EventId { get; set; }
@@ -34,6 +40,11 @@ public sealed class OutboxRecord
 
     public string? LastError { get; set; }
 
+    /// <summary>W3C trace context of the request that wrote the event, see <see cref="OutboxMessage.TraceParent"/>.</summary>
+    public string? TraceParent { get; set; }
+
+    public string? TraceState { get; set; }
+
     public static OutboxRecord From(OutboxMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -49,6 +60,8 @@ public sealed class OutboxRecord
             NextAttemptAt = message.NextAttemptAt,
             ProcessedAt = message.ProcessedAt,
             LastError = message.LastError,
+            TraceParent = message.TraceParent is { Length: <= TraceParentMaxLength } traceParent ? traceParent : null,
+            TraceState = message.TraceState is { Length: <= TraceStateMaxLength } traceState ? traceState : null,
         };
     }
 
@@ -60,5 +73,7 @@ public sealed class OutboxRecord
             NextAttemptAt = NextAttemptAt,
             ProcessedAt = ProcessedAt,
             LastError = LastError,
+            TraceParent = TraceParent,
+            TraceState = TraceState,
         };
 }

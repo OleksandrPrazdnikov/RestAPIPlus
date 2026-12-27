@@ -84,6 +84,8 @@ public sealed class LiteDbOutboxStore : IOutboxStore
         ["nextAttemptAt"] = m.NextAttemptAt.UtcTicks,
         ["processedAt"] = m.ProcessedAt is { } processedAt ? new BsonValue(processedAt.UtcTicks) : BsonValue.Null,
         ["lastError"] = m.LastError ?? BsonValue.Null,
+        ["traceParent"] = m.TraceParent ?? BsonValue.Null,
+        ["traceState"] = m.TraceState ?? BsonValue.Null,
     };
 
     private static OutboxMessage FromDocument(BsonDocument d) =>
@@ -94,7 +96,13 @@ public sealed class LiteDbOutboxStore : IOutboxStore
             NextAttemptAt = FromTicks(d["nextAttemptAt"]),
             ProcessedAt = d["processedAt"].IsNull ? null : FromTicks(d["processedAt"]),
             LastError = d["lastError"].IsNull ? null : d["lastError"].AsString,
+            TraceParent = OptionalString(d, "traceParent"),
+            TraceState = OptionalString(d, "traceState"),
         };
+
+    // Rows written before tracing was added have no such field.
+    private static string? OptionalString(BsonDocument d, string field) =>
+        d.TryGetValue(field, out var value) && value.IsString ? value.AsString : null;
 
     private static DateTimeOffset FromTicks(BsonValue value) => new(value.AsInt64, TimeSpan.Zero);
 }
