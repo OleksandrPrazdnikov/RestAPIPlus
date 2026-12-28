@@ -2,6 +2,7 @@
 #   api-gateway          built from src/ApiGateway, one entry point for both services   http://localhost:5000/swagger
 #   catalog-service      built from src/CatalogService                             http://localhost:5090/scalar
 #   cart-service         built from src/CartService                                http://localhost:5100/scalar
+#                        its gRPC API (HTTP/2 without TLS), not behind the gateway      localhost:5101
 # and their external dependencies, from pre-built images (see docs/en/11-containerized-dependencies.md):
 #   catalog-sql          SQL Server  - database of the Catalog Service             127.0.0.1:1433
 #   cart-mongo           MongoDB     - database of the Cart Service                127.0.0.1:27017
@@ -120,6 +121,8 @@ services:
       dockerfile: src/CartService/CartService.Api/Dockerfile
     ports:
       - "5100:8080"
+      # gRPC (h2c). Ocelot cannot proxy gRPC, so clients call the service directly, see README, "gRPC API".
+      - "5101:8081"
     environment:
       <<: *service-environment
       # directConnection: the replica set names its only member localhost:27017, which is right only inside cart-mongo.
