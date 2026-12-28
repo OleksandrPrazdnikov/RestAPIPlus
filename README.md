@@ -584,6 +584,15 @@ gRPC AddItemsBidiStream completed: 1 item(s) added, the client closed its stream
 * `CartGrpcAuthorizationTests` — все пять методов для ролей `StoreCustomer`, `Manager`, `admin`; без токена, с поддельным токеном и с токеном для другого API → `UNAUTHENTICATED`; без роли → `PERMISSION_DENIED`.
 * `CartGrpcReflectionTests` — reflection перечисляет `restapiplus.cart.v1.Carts` без токена.
 
+## CI/CD
+
+Подробно: [docs/ci-cd.md](docs/ci-cd.md).
+
+* Ветвление — GitHub Flow: короткие ветки от `master`, слияние только через pull request, `master` всегда готов к деплою.
+* CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) запускается на PR в `master` (на исходной ветке PR) и на push в `master` (после слияния). Собирает (Release) и тестирует только сервисы с изменениями; изменения общего кода (`Directory.*.props`, `Shop.Observability`, `.slnx`, сам workflow) запускают все. Итоговая проверка `ci-success` — обязательный status check правила защиты `master`: без зелёных тестов слить PR нельзя.
+* CD ([.github/workflows/cd.yml](.github/workflows/cd.yml)) после успешного CI на `master`: образы gateway, Catalog и Cart в GHCR с тегом SHA коммита, затем Terraform ([infra/terraform](infra/terraform), провайдер kreuzwerker/docker) поднимает сеть, тома и контейнеры всего стека в окружении `dev`, smoke- и end-to-end-тест, `terraform destroy`.
+* Локально тот же деплой: `./infra/deploy-local.ps1` (Docker или podman), удалить — `./infra/deploy-local.ps1 -Destroy`.
+
 ## Что намеренно упрощено
 
 * MongoDB в контейнере работает без аутентификации и доступна только с этого компьютера (`127.0.0.1`), в production нужны учётные записи и TLS. Проверка цены по каталогу включается настройкой `Catalog:BaseUrl`, по умолчанию корзина доверяет данным клиента (подробности в README сервиса).
