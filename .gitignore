@@ -90,3 +90,12 @@ App_Data/
 
 ## SonarScanner for .NET working folder
 .sonarqube/
+
+## Terraform (infra/terraform): local state, plans and variable files may hold secrets
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+*.tfvars
+crash.log

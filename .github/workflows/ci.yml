@@ -1,0 +1,229 @@
+# Continuous integration (Home Task 1). Branching strategy: GitHub Flow, see docs/ci-cd.md.
+#
+#   pull_request -> master : runs on the PR source branch (GitHub checks out the merge of the branch into master).
+#   push         -> master : runs on master after a PR is merged.
+#
+# Only the services whose code changed are built and tested (job "changes"). The single job "ci-success" sums up
+# the result and is the required status check of the master branch protection rule: no green tests, no merge.
+name: CI
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      all:
+        description: Build and test every service, whatever changed
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  pull-requests: read # dorny/paths-filter reads the files of the PR through the API
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  # Which services have code changes. Changes of shared code (build settings, shared libraries, the solution or
+  # this workflow) mark every service as changed.
+  changes:
+    name: Detect changed services
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      any: ${{ steps.matrix.outputs.any }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            shared: &shared
+              - 'Directory.Build.props'
+              - 'Directory.Packages.props'
+              - '.editorconfig'
+              - '*.slnx'
+              - 'src/Shop.Observability/**'
+              - 'tests/Shared/**'
+              - '.github/workflows/ci.yml'
+            service-libs: &service-libs
+              - 'src/ApiCommon/**'
+              - 'src/Shop.BuildingBlocks/**'
+              - 'src/Shop.Contracts/**'
+              - 'src/Shop.Messaging.AzureServiceBus/**'
+            catalog:
+              - *shared
+              - *service-libs
+              - 'src/CatalogService/**'
+              - 'tests/CatalogService.*/**'
+            cart:
+              - *shared
+              - *service-libs
+              - 'src/CartService/**'
+              - 'src/CatalogService/CatalogService.Contracts/**'
+              - 'tests/CartService.*/**'
+              - 'samples/Cart.GrpcClient/**'
+            catalog-cart-e2e:
+              - *shared
+              - *service-libs
+              - 'src/CatalogService/**'
+              - 'src/CartService/**'
+              - 'tests/CatalogCart.EndToEndTests/**'
+            gateway:
+              - *shared
+              - 'src/ApiGateway/**'
+              - 'tests/ApiGateway.Tests/**'
+            shop:
+              - *shared
+              - 'src/Shop.Api/**'
+              - 'src/Modules/**'
+              - 'src/Shop.BuildingBlocks/**'
+              - 'src/Shop.Contracts/**'
+              - 'src/Shop.Messaging.AzureServiceBus/**'
+              - 'tests/Shop.Tests/**'
+            messaging:
+              - *shared
+              - 'src/Shop.Messaging.AzureServiceBus/**'
+              - 'src/Shop.BuildingBlocks/**'
+              - 'src/Shop.Contracts/**'
+              - 'tests/Shop.Messaging.Tests/**'
+
+      # The matrix: one entry per changed service, with the projects to build and the test projects to run.
+      - name: Build the matrix
+        id: matrix
+        env:
+          CHANGES: ${{ steps.filter.outputs.changes }}
+          ALL: ${{ github.event_name == 'workflow_dispatch' && inputs.all }}
+        run: |
+          all='[
+            {"service":"catalog","build":"src/CatalogService/CatalogService.Api/CatalogService.Api.csproj","tests":"tests/CatalogService.UnitTests tests/CatalogService.IntegrationTests","deps":"sql"},
+            {"service":"cart","build":"src/CartService/CartService.Api/CartService.Api.csproj","tests":"tests/CartService.UnitTests tests/CartService.IntegrationTests","deps":"mongo"},
+            {"service":"catalog-cart-e2e","build":"tests/CatalogCart.EndToEndTests/CatalogCart.EndToEndTests.csproj","tests":"tests/CatalogCart.EndToEndTests","deps":"sql mongo"},
+            {"service":"gateway","build":"src/ApiGateway/ApiGateway.csproj","tests":"tests/ApiGateway.Tests","deps":""},
+            {"service":"shop","build":"src/Shop.Api/Shop.Api.csproj","tests":"tests/Shop.Tests","deps":""},
+            {"service":"messaging","build":"src/Shop.Messaging.AzureServiceBus/Shop.Messaging.AzureServiceBus.csproj","tests":"tests/Shop.Messaging.Tests","deps":""}
+          ]'
+          if [ "$ALL" = "true" ]; then
+            matrix=$(jq -c '{include: .}' <<<"$all")
+          else
+            matrix=$(jq -c --argjson changed "$CHANGES" '{include: [.[] | select(.service as $s | $changed | index($s))]}' <<<"$all")
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "any=$(jq -r '(.include | length) > 0' <<<"$matrix")" >> "$GITHUB_OUTPUT"
+          echo "Changed filters: $CHANGES"
+          echo "Matrix: $matrix"
+
+  # Builds each changed service in Release and runs its tests. Any failing test fails the job.
+  # The integration tests need real databases: SQL Server for the Catalog (CATALOG_TEST_SERVER) and a MongoDB replica
+  # set for the Cart (CART_TEST_SERVER). They run as throw-away containers on the runner's Docker engine.
+  # Tests against Azure Service Bus (SHOP_SERVICEBUS_CONNECTION_STRING not set) are skipped, not failed.
+  build-and-test:
+    name: Build & test (${{ matrix.service }})
+    needs: changes
+    if: needs.changes.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x # TargetFramework net10.0 in Directory.Build.props
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Start SQL Server
+        if: contains(matrix.deps, 'sql')
+        run: |
+          # Throw-away password of a container that lives as long as this job.
+          password="Ci_$(openssl rand -hex 12)!A"
+          echo "::add-mask::$password"
+          docker run -d --name ci-sql -p 1433:1433 -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=$password" \
+            -e MSSQL_PID=Developer mcr.microsoft.com/mssql/server:2022-latest
+          for i in $(seq 1 60); do
+            if docker exec ci-sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$password" -b -Q "SELECT 1" >/dev/null 2>&1; then
+              echo "SQL Server is ready"; break
+            fi
+            [ "$i" = 60 ] && { docker logs ci-sql; exit 1; }
+            sleep 3
+          done
+          echo "CATALOG_TEST_SERVER=Data Source=127.0.0.1,1433;User ID=sa;Password=$password;Encrypt=True;TrustServerCertificate=True;" >> "$GITHUB_ENV"
+
+      - name: Start MongoDB (replica set)
+        if: contains(matrix.deps, 'mongo')
+        run: |
+          docker run -d --name ci-mongo -p 27017:27017 mongo:8.0 mongod --replSet rs0 --bind_ip_all
+          for i in $(seq 1 60); do
+            if docker exec ci-mongo mongosh --quiet --eval "try { rs.status() } catch { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }) }; if (!db.hello().isWritablePrimary) { quit(1) }" >/dev/null 2>&1; then
+              echo "MongoDB is primary"; break
+            fi
+            [ "$i" = 60 ] && { docker logs ci-mongo; exit 1; }
+            sleep 2
+          done
+          echo "CART_TEST_SERVER=mongodb://127.0.0.1:27017/?directConnection=true&serverSelectionTimeoutMS=5000" >> "$GITHUB_ENV"
+
+      - name: Restore
+        run: |
+          dotnet restore ${{ matrix.build }}
+          for t in ${{ matrix.tests }}; do dotnet restore "$t"; done
+
+      # TreatWarningsAsErrors and EnforceCodeStyleInBuild come from Directory.Build.props, so style issues fail here too.
+      - name: Build (Release)
+        run: |
+          dotnet build ${{ matrix.build }} -c Release --no-restore
+          for t in ${{ matrix.tests }}; do dotnet build "$t" -c Release --no-restore; done
+
+      - name: Test
+        run: |
+          status=0
+          for t in ${{ matrix.tests }}; do
+            dotnet test "$t" -c Release --no-build \
+              --logger "trx;LogFileName=$(basename "$t").trx" \
+              --results-directory TestResults || status=1
+          done
+          exit $status
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.service }}
+          path: TestResults/*.trx
+          if-no-files-found: ignore
+
+  # The one required status check. Green when every needed job passed, or when nothing needed building.
+  ci-success:
+    name: ci-success
+    needs: [changes, build-and-test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the results
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          BUILD: ${{ needs.build-and-test.result }}
+        run: |
+          echo "changes: $CHANGES, build-and-test: $BUILD"
+          if [ "$CHANGES" != "success" ]; then echo "::error::Change detection $CHANGES"; exit 1; fi
+          case "$BUILD" in
+            success) echo "All changed services built and every test passed." ;;
+            skipped) echo "No service has code changes, nothing to build." ;;
+            *) echo "::error::Build & test $BUILD"; exit 1 ;;
+          esac

@@ -1,0 +1,180 @@
+# Continuous delivery (Home Task 2). Runs after CI succeeded on master (a merged PR), or by hand.
+#
+#   images : builds the images of the API gateway, Catalog and Cart services and pushes them to GHCR,
+#            tagged with the commit SHA (and "latest").
+#   deploy : environment "dev". Terraform (infra/terraform, kreuzwerker/docker provider) provisions the network,
+#            volumes and containers of the whole stack on the runner's Docker engine with the images of that SHA,
+#            smoke-tests the health endpoints, then destroys everything: a GitHub-hosted runner is ephemeral.
+#            For a deployment that stays up, run the same job on a self-hosted runner (see docs/ci-cd.md).
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: Keep the deployment running (only makes sense on a self-hosted runner)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: cd-dev
+  cancel-in-progress: false
+
+jobs:
+  images:
+    name: Build & push image (${{ matrix.name }})
+    # Only a CI run of a push to master that succeeded; never a CI run of a pull request.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: api-gateway
+            dockerfile: src/ApiGateway/Dockerfile
+          - name: catalog-service
+            dockerfile: src/CatalogService/CatalogService.Api/Dockerfile
+          - name: cart-service
+            dockerfile: src/CartService/CartService.Api/Dockerfile
+    outputs:
+      sha: ${{ steps.meta.outputs.sha }}
+      registry: ${{ steps.meta.outputs.registry }}
+    steps:
+      - name: Image coordinates
+        id: meta
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "registry=ghcr.io/${OWNER,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.sha }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.registry }}/${{ matrix.name }}:${{ steps.meta.outputs.sha }}
+            ${{ steps.meta.outputs.registry }}/${{ matrix.name }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.meta.outputs.sha }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  deploy:
+    name: Deploy to dev (Terraform)
+    needs: images
+    runs-on: ubuntu-latest
+    environment:
+      name: dev
+      url: http://localhost:5000/swagger
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+      TF_VAR_image_registry: ${{ needs.images.outputs.registry }}
+      TF_VAR_image_tag: ${{ needs.images.outputs.sha }}
+      # Optional secrets of the "dev" environment; empty values make Terraform generate random passwords.
+      TF_VAR_mssql_sa_password: ${{ secrets.MSSQL_SA_PASSWORD }}
+      TF_VAR_keycloak_admin_password: ${{ secrets.KEYCLOAK_ADMIN_PASSWORD }}
+      TF_VAR_applicationinsights_connection_string: ${{ secrets.APPLICATIONINSIGHTS_CONNECTION_STRING }}
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.images.outputs.sha }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      # GHCR packages are private by default: pull with the job token, so Terraform finds the images locally.
+      - name: Pull the service images
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          for name in api-gateway catalog-service cart-service; do
+            docker pull "$TF_VAR_image_registry/$name:$TF_VAR_image_tag"
+          done
+
+      - name: terraform fmt
+        run: terraform fmt -check -diff -recursive || echo "::warning::terraform fmt would change files in infra/terraform"
+
+      - name: terraform init
+        run: terraform init
+
+      - name: terraform validate
+        run: terraform validate
+
+      - name: terraform plan
+        run: terraform plan -out=tfplan
+
+      - name: terraform apply
+        run: terraform apply -auto-approve tfplan
+
+      - name: Outputs
+        run: terraform output
+
+      # Every container passed its health check already (wait = true); this checks them from the outside.
+      - name: Smoke test
+        run: |
+          set -e
+          check() {
+            for i in $(seq 1 30); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' "$1" || true)
+              if [ "$code" = "$2" ]; then echo "OK   $1 -> $code"; return 0; fi
+              sleep 5
+            done
+            echo "FAIL $1 -> $code (expected $2)"; return 1
+          }
+          check http://localhost:5000/health 200
+          check http://localhost:5090/health 200
+          check http://localhost:5100/health 200
+          check http://localhost:8180/realms/restapiplus/.well-known/openid-configuration 200
+          check http://localhost:5000/swagger/index.html 200
+          # The catalog API through the gateway: without a token the controllers answer 401, so the route works.
+          check http://localhost:5000/catalog/api/v1/categories 401
+
+      # The same end-to-end check as for docker compose: Keycloak tokens and roles, catalog CRUD, carts,
+      # a product change that reaches the cart through the outbox and Service Bus.
+      - name: End-to-end test
+        shell: pwsh
+        run: ../../scripts/test-compose.ps1 -TimeoutSeconds 180
+
+      - name: Container logs
+        if: failure()
+        run: |
+          for c in $(docker ps -a --filter "name=restapiplus-dev-" --format '{{.Names}}'); do
+            echo "::group::$c"; docker logs --tail 200 "$c" || true; echo "::endgroup::"
+          done
+
+      - name: terraform destroy
+        if: always() && !inputs.keep
+        run: terraform destroy -auto-approve
